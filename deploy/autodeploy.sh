@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Pull-based deploy (cron every 2 minutes, from the checkout's root). Two things can be new:
 #   - a commit on main (compose file, nginx template, scripts): reset to it, `docker compose up -d`;
-#   - the app image: scripts/publish-dist.sh publishes it as the single commit of the branch "dist"
-#     (server/nyam-image.tar.gz.part-NN, the gzipped image cut in parts, + server/version.txt).
+#   - the app: scripts/publish-dist.sh publishes the build as the single commit of the branch "dist" (server/app, the
+#     unpacked boot jar, + version.txt + SHA256SUMS). After the checksums match, the image is built here from it
+#     (deploy/Dockerfile.app: only a COPY onto the JRE, as in moneyflow and babydetails).
 # A new image must answer GET /actuator/health/readiness within 90 s; otherwise the previous image (nyam:previous) is
 # started again and the bad version is remembered in deploy/data/.image-bad and not tried again.
 # Migrations only add (as in pslink), so the previous image still works after a rollback.
@@ -35,13 +36,12 @@ if [ -n "$remote" ]; then
   fi
   version="$(head -1 "$DIST/server/version.txt")"
   if [ "$version" != "$(cat "$STATE" 2>/dev/null)" ] && ! grep -qx "$version" "$BAD" 2>/dev/null; then
-    log "loading image $version"
-    docker image inspect nyam:server >/dev/null 2>&1 && docker tag nyam:server nyam:previous
-    if [ -f "$DIST/server/nyam-image.tar.gz" ]; then
-      docker load -q -i "$DIST/server/nyam-image.tar.gz" >/dev/null
-    else
-      cat "$DIST/server/"nyam-image.tar.gz.part-* | docker load -q >/dev/null
+    if ! (cd "$DIST/server" && sha256sum -c --quiet --strict SHA256SUMS); then
+      log "dist $version: checksums do not match, not installed"; exit 1
     fi
+    log "building image $version"
+    docker image inspect nyam:server >/dev/null 2>&1 && docker tag nyam:server nyam:previous
+    docker build -q -t nyam:server -f deploy/Dockerfile.app "$DIST/server" >/dev/null
     compose up -d
     ok=0
     for _ in $(seq 1 45); do

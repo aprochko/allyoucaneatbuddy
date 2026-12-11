@@ -1,29 +1,51 @@
 #!/usr/bin/env bash
-# Builds the server image from a commit of main (default: origin/main) and publishes it as the single commit of the
-# branch "dist", which the server's deploy/autodeploy.sh picks up within 2 minutes. Needs docker and push rights.
-# The gzipped image is split into parts of 45 MB (GitHub refuses files over 100 MB and warns over 50 MB).
-#   scripts/publish-dist.sh [commit]
-# NYAM_PREBUILT=1: publish the local image nyam:server as is (built from that commit some other way).
+# Builds the app from a commit of main (default: origin/main) and publishes it as the single commit of the branch
+# "dist", which the server's deploy/autodeploy.sh picks up within 2 minutes. As in moneyflow and babydetails, dist
+# holds the build, not a docker image: the server puts it on a JRE itself (deploy/Dockerfile.app).
+#   server/app/            the boot jar unpacked (java -Djarmode=tools extract): nyam.jar + lib/*.jar, web inside
+#   server/version.txt     line 1: version (0.1.<commits up to the commit>), line 2: the commit
+#   server/SHA256SUMS      sha256 of every file under app/ (sha256sum -c), checked by autodeploy before the build
+# Needs JDK 25 (JAVA_HOME), Node 24 and push rights.
+#   scripts/publish-dist.sh [--skip-tests] [--no-push] [commit]
 set -euo pipefail
+tests=1 push=1
+while [[ "${1:-}" == --* ]]; do
+  case "$1" in
+    --skip-tests) tests=0 ;;
+    --no-push) push=0 ;;
+    *) echo "unknown option $1" >&2; exit 2 ;;
+  esac
+  shift
+done
 repo="$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel)"
 cd "$repo"
 git fetch -q origin main
 commit="$(git rev-parse --verify "${1:-origin/main}^{commit}")"
-count="$(git rev-list --count "$commit")"
-version="0.1.$count"
+version="0.1.$(git rev-list --count "$commit")"
 work="$(mktemp -d)"
 trap 'git worktree remove --force "$work/src" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
 git worktree add -q --detach "$work/src" "$commit"
-[ "${NYAM_PREBUILT:-}" = 1 ] || docker build -q -t nyam:server --build-arg NYAM_VERSION="$version" "$work/src" >/dev/null
-mkdir -p "$work/dist/server"
-docker save nyam:server | gzip -9 | split -b 45m -d -a 2 - "$work/dist/server/nyam-image.tar.gz.part-"
-size=$(cat "$work/dist/server/"nyam-image.tar.gz.part-* | wc -c)
-printf '%s\n%s\n' "$version" "$(git rev-parse --short=12 "$commit")" > "$work/dist/server/version.txt"
+(cd "$work/src/web" && npm ci --no-audit --no-fund -s && npm run -s build >/dev/null)
+(cd "$work/src/server" && ./gradlew -q --no-daemon bootJar -PwithWeb -x webBuild -Pnyam.version="$version" \
+  $([ "$tests" = 1 ] && echo test))
+out="$work/dist/server"
+mkdir -p "$out"
+java -Djarmode=tools -jar "$work/src/server/build/libs/nyam-server-$version.jar" extract --destination "$out/app" >/dev/null
+mv "$out/app/nyam-server-$version.jar" "$out/app/nyam.jar"
+big="$(find "$out" -type f -size +95M)"
+[ -z "$big" ] || { echo "over 95 MB (GitHub takes at most 100 MB per file): $big" >&2; exit 1; }
+(cd "$out" && find app -type f | LC_ALL=C sort | xargs sha256sum > SHA256SUMS)
+printf '%s\n%s\n' "$version" "$(git rev-parse --short=12 "$commit")" > "$out/version.txt"
 
 cd "$work/dist"
 git init -q -b dist
 git add -A
 git -c user.name="nyam dist" -c user.email="dist@nyam.psapps.eu" commit -q -m "nyam $version ($(git -C "$repo" rev-parse --short "$commit"))"
-git push -q -f "$(git -C "$repo" remote get-url origin)" dist:dist
-echo "published $version ($((size / 1048576)) MB)"
+size="$(du -sm server | cut -f1)"
+if [ "$push" = 1 ]; then
+  git push -q -f "$(git -C "$repo" remote get-url origin)" dist:dist
+  echo "published $version (${size} MB)"
+else
+  echo "built $version (${size} MB) in $work/dist, not pushed"; trap - EXIT
+fi

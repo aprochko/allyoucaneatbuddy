@@ -92,7 +92,10 @@ public class FoodRecognizer {
         }
     }
 
-    /** The request: photo first, then the question; a photo gets more effort than a plain description. */
+    /** The request: photo first, then the question. Medium effort for both (owner's choice, Dec 2026). */
+    static final List<String> FALLBACK_MODELS =
+            List.of("claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5");
+
     static StructuredMessageCreateParams<Recognition> params(String model, byte[] image, String mediaType,
             String text) {
         List<BetaContentBlockParam> content = new ArrayList<>();
@@ -105,18 +108,20 @@ public class FoodRecognizer {
         String ask = image == null ? "Что съедено: " + text
                 : text == null || text.isBlank() ? "Что на фото?" : "Что на фото? Пояснение: " + text;
         content.add(BetaContentBlockParam.ofText(ask));
-        return MessageCreateParams.builder()
+        var b = MessageCreateParams.builder()
                 .model(model)
                 .maxTokens(8000L)
                 .system(SYSTEM)
-                .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
-                .fallbacksDefault()
                 .outputConfig(StructuredOutputConfig.<Recognition>builder()
                         .format(Recognition.class)
-                        .effort(image == null ? BetaOutputConfig.Effort.LOW : BetaOutputConfig.Effort.MEDIUM)
+                        .effort(BetaOutputConfig.Effort.MEDIUM)
                         .build())
-                .addUserMessageOfContentBlockParams(content)
-                .build();
+                .addUserMessageOfContentBlockParams(content);
+        // Server-side fallback on a refusal exists only for some models (not Haiku): sent only to those.
+        if (FALLBACK_MODELS.stream().anyMatch(model::startsWith)) {
+            b.addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01).fallbacksDefault();
+        }
+        return b.build();
     }
 
     private AnthropicClient client() {
