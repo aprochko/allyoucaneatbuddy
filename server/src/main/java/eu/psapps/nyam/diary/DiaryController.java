@@ -6,12 +6,13 @@ import eu.psapps.nyam.config.NyamProperties;
 import eu.psapps.nyam.food.Food;
 import eu.psapps.nyam.food.FoodRepository;
 import eu.psapps.nyam.nutrition.DailyTargets;
-import eu.psapps.nyam.nutrition.TargetCalculator;
+import eu.psapps.nyam.goal.TargetService;
 import eu.psapps.nyam.profile.Profile;
 import eu.psapps.nyam.profile.ProfileAccess;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -32,8 +33,21 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class DiaryController {
 
-    /** One item: a food from the database and its grams. */
-    public record ItemInput(@NotNull UUID foodId, @DecimalMin("0.1") @DecimalMax("5000") double grams) {}
+    /**
+     * One item and its grams: a food from the database ({@code foodId}), or a recognizer's estimate ({@code estimate},
+     * per 100 g), which is kept as an AI food so the next time it is found by name.
+     */
+    public record ItemInput(UUID foodId, @Valid Estimate estimate, @DecimalMin("0.1") @DecimalMax("5000") double grams) {}
+
+    public record Estimate(
+            @NotBlank @Size(max = 200) String name,
+            @DecimalMin("0") @DecimalMax("950") double kcal,
+            @DecimalMin("0") @DecimalMax("100") double protein,
+            @DecimalMin("0") @DecimalMax("100") double fat,
+            @DecimalMin("0") @DecimalMax("100") double carbs,
+            @DecimalMin("0") @DecimalMax("100") Double sugar,
+            @DecimalMin("0") @DecimalMax("100") Double fiber,
+            @DecimalMin("0") @DecimalMax("100") Double salt) {}
 
     public record EntryInput(
             LocalDate day,
@@ -51,8 +65,11 @@ public class DiaryController {
     private final FoodRepository foods;
     private final ProfileAccess access;
     private final NyamProperties props;
+    private final TargetService targets;
 
-    public DiaryController(DiaryRepository diary, FoodRepository foods, ProfileAccess access, NyamProperties props) {
+    public DiaryController(DiaryRepository diary, FoodRepository foods, ProfileAccess access, NyamProperties props,
+            TargetService targets) {
+        this.targets = targets;
         this.diary = diary;
         this.foods = foods;
         this.access = access;
@@ -65,7 +82,23 @@ public class DiaryController {
         var entries = diary.day(profileId, day);
         Amounts totals = entries.stream().flatMap(e -> e.items().stream()).map(DiaryRepository.Item::amounts)
                 .reduce(Amounts.ZERO, Amounts::plus);
-        return new DayView(day, entries, totals, TargetCalculator.compute(p.personOn(day)));
+        return new DayView(day, entries, totals, targets.on(p, day));
+    }
+
+    private Food food(ItemInput item, AuthUser user) {
+        if (item.foodId() != null) {
+            return foods.findById(item.foodId()).orElseThrow(() -> ApiException.bad("unknown_food"));
+        }
+        Estimate e = item.estimate();
+        if (e == null) {
+            throw ApiException.bad("food_required");
+        }
+        String name = e.name().strip();
+        return foods.findAiByName(name).orElseGet(() -> {
+            Food f = new Food(null, "AI", name, null, null, e.kcal(), e.protein(), e.fat(), e.carbs(), e.sugar(),
+                    e.fiber(), e.salt(), java.util.Map.of());
+            return foods.findById(foods.insert(f, user.id())).orElseThrow();
+        });
     }
 
     @PostMapping("/api/profiles/{profileId}/meals")
@@ -79,7 +112,7 @@ public class DiaryController {
                 in.source() == null ? EntrySource.MANUAL : in.source(), blankToNull(in.note()), user.id());
         int position = 0;
         for (ItemInput item : in.items()) {
-            Food food = foods.findById(item.foodId()).orElseThrow(() -> ApiException.bad("unknown_food"));
+            Food food = food(item, user);
             diary.insertItem(entry, position++, food.id(), food.name(), item.grams(), Amounts.of(food, item.grams()));
         }
         return day(profileId, day);

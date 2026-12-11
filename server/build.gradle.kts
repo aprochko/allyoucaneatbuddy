@@ -24,6 +24,7 @@ springBoot {
 }
 
 dependencies {
+    implementation("com.anthropic:anthropic-java:3.16.0")
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-security")
     // Plain JDBC (JdbcClient), as in pslink: no JPA.

@@ -63,6 +63,26 @@ public class FoodRepository {
                 .query(this::map).list();
     }
 
+    /**
+     * The database food that most likely is what a recognizer named, if it is close enough to trust: the family's own
+     * and starter foods before others at equal similarity.
+     */
+    public Optional<Food> bestMatch(String name, double minSimilarity) {
+        String q = name.strip().toLowerCase();
+        return jdbc.sql("SELECT " + COLUMNS + """
+                         FROM foods
+                        WHERE similarity(?, lower(name)) >= ?
+                        ORDER BY similarity(?, lower(name)) DESC, (source IN ('USER', 'BASE')) DESC, length(name)
+                        LIMIT 1""")
+                .params(q, minSimilarity, q).query(this::map).optional();
+    }
+
+    /** An earlier AI estimate under the same name, to reuse instead of adding a duplicate. */
+    public Optional<Food> findAiByName(String name) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM foods WHERE source = 'AI' AND lower(name) = lower(?) LIMIT 1")
+                .param(name.strip()).query(this::map).optional();
+    }
+
     public UUID insert(Food f, UUID createdBy) {
         return jdbc.sql("""
                         INSERT INTO foods (source, name, brand, barcode, kcal, protein, fat, carbs, sugar, fiber, salt,

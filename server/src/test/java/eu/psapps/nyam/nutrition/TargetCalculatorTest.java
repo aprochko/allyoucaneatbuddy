@@ -3,6 +3,7 @@ package eu.psapps.nyam.nutrition;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class TargetCalculatorTest {
@@ -63,5 +64,22 @@ class TargetCalculatorTest {
         // docs/research.md 11.3: girl 14 y, 40 kg, walking 20 min at METy 4.3 → gross ~73, net ~56 kcal.
         var p = new Person(Sex.FEMALE, 14, 40, 160, 1.5, Goal.MAINTAIN);
         assertThat(Energy.netActivityKcal(p, 4.3, 20)).isCloseTo(56.3, within(0.5));
+    }
+
+    @Test
+    void paceAndFocusChangeTheNumbers() {
+        // Adult, TEE ~2550: SLOW loses 10 % capped at 300, FAST 25 % capped at 750.
+        var slow = TargetCalculator.compute(new Person(Sex.MALE, 40, 80, 180, 1.5, Goal.LOSE, Pace.SLOW, Set.of()));
+        var fast = TargetCalculator.compute(new Person(Sex.MALE, 40, 80, 180, 1.5, Goal.LOSE, Pace.FAST, Set.of()));
+        assertThat(slow.tee() - slow.kcal()).isBetween(250, 305);
+        assertThat(fast.tee() - fast.kcal()).isBetween(600, 760);
+
+        var plain = TargetCalculator.compute(new Person(Sex.MALE, 40, 80, 180, 1.5, Goal.MAINTAIN));
+        var focused = TargetCalculator.compute(new Person(Sex.MALE, 40, 80, 180, 1.5, Goal.MAINTAIN, Pace.NORMAL,
+                Set.of(Focus.MORE_PROTEIN, Focus.MORE_FIBER, Focus.LESS_SUGAR, Focus.LESS_SALT)));
+        assertThat(focused.proteinG()).isEqualTo(112.0); // 1.4 g/kg
+        assertThat(focused.fiberG()).isEqualTo(plain.fiberG() + 5);
+        assertThat(focused.freeSugarMaxG()).isCloseTo(plain.freeSugarMaxG() / 2, within(0.1));
+        assertThat(focused.saltMaxG()).isEqualTo(5.0);
     }
 }

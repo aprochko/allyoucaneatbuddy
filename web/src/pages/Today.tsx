@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import { useDay, useDeleteMeal, useMe, useProfiles } from "../api/hooks";
 import { MEALS, type Entry, type Profile } from "../api/types";
 import { Icon } from "../components/Icon";
@@ -23,19 +22,6 @@ export function Today() {
     setDay(isoDay(x));
   };
 
-  if (profiles && profiles.length === 0) {
-    return (
-      <Screen title={t("tab.today")}>
-        <Card>
-          <p className="mb-4">{t("today.noProfile")}</p>
-          <Link to="/family" className="btn">
-            {t("family.add")}
-          </Link>
-        </Card>
-      </Screen>
-    );
-  }
-
   return (
     <Screen
       title={
@@ -52,19 +38,21 @@ export function Today() {
         </span>
       }
     >
-      <div className="mb-4">
-        <ProfileChips profiles={profiles ?? []} current={profile} onSelect={select} />
-      </div>
-      {profile && <DayCard profile={profile} day={day} meId={me?.id} />}
+      {(profiles?.length ?? 0) > 1 && (
+        <div className="mb-4">
+          <ProfileChips profiles={profiles ?? []} current={profile} onSelect={select} />
+        </div>
+      )}
+      {profile && <DayCard profile={profile} day={day} />}
     </Screen>
   );
 }
 
-function DayCard({ profile, day, meId }: { profile: Profile; day: string; meId?: string }) {
+function DayCard({ profile, day }: { profile: Profile; day: string }) {
   const { data } = useDay(profile.id, day);
   const del = useDeleteMeal();
   // A teen looking at their own diary sees what the parents chose (docs/research.md 10.5).
-  const own = profile.userId === meId;
+  const own = profile.me;
   const hideNumbers = profile.teen && own && profile.teenView !== "FULL";
   if (!data) return <div className="h-80 animate-pulse rounded-[28px] bg-surface/40" />;
   const { totals: s, targets: g } = data;

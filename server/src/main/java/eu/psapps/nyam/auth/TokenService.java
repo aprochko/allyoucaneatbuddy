@@ -73,6 +73,10 @@ public class TokenService {
         jdbc.sql("DELETE FROM auth_tokens WHERE id = ?").param(tokenId).update();
     }
 
+    public void revokeAll(UUID userId) {
+        jdbc.sql("DELETE FROM auth_tokens WHERE user_id = ?").param(userId).update();
+    }
+
     public void revokeOthers(UUID userId, UUID keep) {
         jdbc.sql("DELETE FROM auth_tokens WHERE user_id = ? AND id <> ?").params(userId, keep).update();
     }

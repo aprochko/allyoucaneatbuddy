@@ -10,11 +10,12 @@ export interface Me {
   login: string;
   name: string;
   role: Role;
+  /** The signed-in person's own profile; null until the first-start questionnaire. */
+  profileId: string | null;
 }
 
 export interface Profile {
   id: string;
-  userId: string | null;
   name: string;
   sex: Sex;
   birthDate: string;
@@ -28,9 +29,90 @@ export interface Profile {
   color: string | null;
   teen: boolean;
   editable: boolean;
+  /** This is the signed-in person. */
+  me: boolean;
+  /** Set when the member signs in themselves. */
+  login: string | null;
+  /** Can manage the family. */
+  parent: boolean;
 }
 
-export type ProfileInput = Omit<Profile, "id" | "age" | "teen" | "editable">;
+export interface ProfileInput {
+  self?: boolean;
+  name: string;
+  sex: Sex;
+  birthDate: string;
+  heightCm: number;
+  weightKg: number;
+  basePal: number;
+  exerciseFactor: number | null;
+  teenView: TeenView;
+  color: string | null;
+  /** Only when creating: the first answer of the goal questionnaire. */
+  goal?: GoalInput;
+}
+
+export type Pace = "SLOW" | "NORMAL" | "FAST";
+export type Focus = "MORE_PROTEIN" | "MORE_FIBER" | "LESS_SUGAR" | "LESS_SALT" | "MORE_VEGETABLES" | "SPORT" | "ROUTINE";
+export const FOCUSES: Focus[] = ["MORE_PROTEIN", "MORE_FIBER", "MORE_VEGETABLES", "LESS_SUGAR", "LESS_SALT", "SPORT", "ROUTINE"];
+
+export interface GoalInput {
+  goal: Goal;
+  pace: Pace;
+  targetWeightKg: number | null;
+  focus: Focus[];
+  note?: string | null;
+}
+
+/** One answer of the goal questionnaire, in force until the next one, with how that period went. */
+export interface GoalPeriod {
+  id: string;
+  startedOn: string;
+  endedOn: string | null;
+  current: boolean;
+  goal: Goal;
+  pace: Pace;
+  targetWeightKg: number | null;
+  focus: Focus[];
+  note: string | null;
+  days: number;
+  loggedDays: number;
+  targetKcal: number;
+  avgKcal: number;
+  targetProtein: number;
+  avgProtein: number;
+  targetFiber: number;
+  avgFiber: number;
+  maxSugar: number;
+  avgSugar: number;
+  weightStart: number | null;
+  weightEnd: number | null;
+}
+
+export interface Estimate {
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  sugar: number;
+  fiber: number;
+  salt: number;
+}
+
+export interface RecognizedItem {
+  name: string;
+  grams: number;
+  confidence: number;
+  food: Food | null;
+  estimate: Estimate;
+}
+
+export interface Recognition {
+  items: RecognizedItem[];
+  comment: string | null;
+}
+
+export type ItemInput = { foodId: string; grams: number } | { estimate: Estimate & { name: string }; grams: number };
 
 export interface Targets {
   kcal: number;

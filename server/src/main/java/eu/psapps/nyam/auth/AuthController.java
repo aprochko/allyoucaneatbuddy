@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import eu.psapps.nyam.profile.ProfileRepository;
 import java.time.Duration;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
@@ -28,11 +29,8 @@ public class AuthController {
     /** {@code token} is for the Android app; the web app uses the cookie and ignores it. */
     public record Session(String token, Me user) {}
 
-    public record Me(UUID id, String login, String name, Role role) {
-        static Me of(AuthUser u) {
-            return new Me(u.id(), u.login(), u.name(), u.role());
-        }
-    }
+    /** {@code profileId}: the signed-in person's own profile; null until they have told the app about themselves. */
+    public record Me(UUID id, String login, String name, Role role, UUID profileId) {}
 
     public record PasswordChange(@NotBlank String current, @NotBlank @Size(min = 8, max = 200) String next) {}
 
@@ -41,9 +39,11 @@ public class AuthController {
     private final PasswordEncoder encoder;
     private final LoginThrottle throttle;
     private final NyamProperties props;
+    private final ProfileRepository profiles;
 
     public AuthController(UserRepository users, TokenService tokens, PasswordEncoder encoder, LoginThrottle throttle,
-            NyamProperties props) {
+            NyamProperties props, ProfileRepository profiles) {
+        this.profiles = profiles;
         this.users = users;
         this.tokens = tokens;
         this.encoder = encoder;
@@ -66,7 +66,7 @@ public class AuthController {
         throttle.succeeded(key);
         String token = tokens.issue(user.id(), req.device());
         response.addHeader(HttpHeaders.SET_COOKIE, cookie(token, props.auth().tokenTtl()).toString());
-        return new Session(token, new Me(user.id(), user.login(), user.displayName(), user.role()));
+        return new Session(token, me(user.id(), user.login(), user.displayName(), user.role()));
     }
 
     @PostMapping("/logout")
@@ -79,7 +79,12 @@ public class AuthController {
 
     @GetMapping("/me")
     public Me me(@AuthenticationPrincipal AuthUser user) {
-        return Me.of(user);
+        var u = users.findById(user.id()).orElseThrow(ApiException::notFound);
+        return me(u.id(), u.login(), u.displayName(), u.role());
+    }
+
+    private Me me(UUID id, String login, String name, Role role) {
+        return new Me(id, login, name, role, profiles.findByUser(id).map(p -> p.id()).orElse(null));
     }
 
     @PostMapping("/password")

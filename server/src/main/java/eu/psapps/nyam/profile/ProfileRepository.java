@@ -40,6 +40,15 @@ public class ProfileRepository {
                 .query(ProfileRepository::map).optional();
     }
 
+    public Optional<Profile> findByUser(UUID userId) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM profiles WHERE user_id = ? ORDER BY created_at LIMIT 1")
+                .param(userId).query(ProfileRepository::map).optional();
+    }
+
+    public void setUser(UUID id, UUID userId) {
+        jdbc.sql("UPDATE profiles SET user_id = ?, updated_at = now() WHERE id = ?").params(userId, id).update();
+    }
+
     public UUID insert(Profile p) {
         return jdbc.sql("""
                         INSERT INTO profiles (user_id, name, sex, birth_date, height_cm, weight_kg, base_pal, goal,

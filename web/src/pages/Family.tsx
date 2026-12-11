@@ -1,6 +1,8 @@
-import { useState, type FormEvent } from "react";
-import { useDeleteProfile, useMe, useProfiles, useSaveProfile, useTargets, useUsers } from "../api/hooks";
-import type { Goal, Profile, ProfileInput, Sex, TeenView } from "../api/types";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { ApiError } from "../api/client";
+import { useDeleteProfile, useGoals, useMe, useProfiles, useRemoveAccess, useSaveGoal, useSaveProfile, useSetAccess, useTargets } from "../api/hooks";
+import { FOCUSES, type Focus, type Goal, type GoalInput, type GoalPeriod, type Pace, type Profile, type ProfileInput, type Sex, type TeenView } from "../api/types";
 import { Icon } from "../components/Icon";
 import { Avatar } from "../components/ProfileChips";
 import { Card, Screen } from "../components/Screen";
@@ -8,93 +10,440 @@ import { int, num, t } from "../i18n";
 import type { MessageKey } from "../i18n/ru";
 
 const PALS = [1.4, 1.5, 1.6, 1.8, 2.0];
-const COLORS = ["#10b981", "#0ea5e9", "#8b5cf6", "#f43f5e", "#f59e0b", "#14b8a6", "#ec4899", "#64748b"];
+export const COLORS = ["#10b981", "#0ea5e9", "#8b5cf6", "#f43f5e", "#f59e0b", "#14b8a6", "#ec4899", "#64748b"];
 
+/** The family: one card per person. A parent adds people; each card opens the person's screen. */
 export function Family() {
   const { data: me } = useMe();
   const { data: profiles } = useProfiles();
-  const [editing, setEditing] = useState<Profile | "new" | null>(null);
-
-  if (editing) {
-    return (
-      <Screen title={editing === "new" ? t("family.add") : editing.name}>
-        <ProfileForm profile={editing === "new" ? null : editing} isAdmin={me?.role === "ADMIN"} meId={me?.id} onDone={() => setEditing(null)} />
-      </Screen>
-    );
-  }
-
+  const parent = me?.role === "ADMIN";
   return (
     <Screen
       title={t("family.title")}
       action={
-        <button onClick={() => setEditing("new")} className="btn btn-ghost !px-4 !py-2">
-          <Icon name="plus" size={18} /> {t("family.add")}
-        </button>
+        parent && (
+          <Link to="/family/new" className="btn btn-ghost !px-4 !py-2">
+            <Icon name="plus" size={18} /> {t("family.add")}
+          </Link>
+        )
       }
     >
+      <p className="mb-4 text-sm text-muted">{t("family.lead")}</p>
       <div className="space-y-3">
         {(profiles ?? []).map((p) => (
-          <ProfileCard key={p.id} profile={p} onEdit={() => setEditing(p)} />
+          <MemberCard key={p.id} profile={p} />
         ))}
       </div>
     </Screen>
   );
 }
 
-function ProfileCard({ profile: p, onEdit }: { profile: Profile; onEdit: () => void }) {
+function MemberCard({ profile: p }: { profile: Profile }) {
   const { data: g } = useTargets(p.id);
+  const { data: goals } = useGoals(p.id);
+  const goal = goals?.find((x) => x.current);
   return (
-    <Card className="!p-4">
-      <div className="flex items-center gap-3">
-        <Avatar profile={p} size={48} />
-        <div className="min-w-0 flex-1">
-          <div className="text-lg font-bold">{p.name}</div>
-          <div className="text-sm text-muted">
-            {t("family.age", { n: p.age })} · {num(p.heightCm)} см · {num(p.weightKg)} кг{p.teen ? ` · ${t("family.teen")}` : ""}
-          </div>
-          {g && (
-            <div className="mt-1 text-sm font-semibold">
-              {int(g.kcal)} {t("n.kcal")} · {t("n.protein")} {int(g.proteinG)} {t("n.g")} · {t("n.fiber")} {int(g.fiberG)} {t("n.g")}
+    <Link to={`/family/${p.id}`} className="block">
+      <Card className="!p-4">
+        <div className="flex items-center gap-3">
+          <Avatar profile={p} size={48} />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 text-lg font-bold">
+              {p.name}
+              {p.me && <Badge>{t("member.me")}</Badge>}
+              {p.parent && !p.me && <Badge>{t("member.parent")}</Badge>}
             </div>
-          )}
+            <div className="text-sm text-muted">
+              {t("family.age", { n: p.age })} · {num(p.heightCm)} см · {num(p.weightKg)} кг
+            </div>
+            {(goal || g) && (
+              <div className="mt-1 text-sm font-semibold">
+                {goal && goalLabel(goal.goal, p.teen)}
+                {goal && g && " · "}
+                {g && `${int(g.kcal)} ${t("n.kcal")}`}
+              </div>
+            )}
+          </div>
+          <Icon name="right" className="text-muted" />
         </div>
-        {p.editable && (
+      </Card>
+    </Link>
+  );
+}
+
+function Badge({ children }: { children: ReactNode }) {
+  return <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold text-accent">{children}</span>;
+}
+
+export function goalLabel(goal: Goal, teen: boolean) {
+  return t(teen && goal === "MAINTAIN" ? "goal.teen.MAINTAIN" : (`goal.${goal}` as MessageKey));
+}
+
+/** /family/new: a parent adds someone — body data, then the goal questionnaire. */
+export function NewMember() {
+  const save = useSaveProfile();
+  const nav = useNavigate();
+  const [body, setBody] = useState<ProfileInput | null>(null);
+  return (
+    <Screen title={t("family.add")} back="/family">
+      {!body ? (
+        <BodyForm initial={null} onSubmit={(b) => setBody(b)} submitLabel={t("welcome.next")} />
+      ) : (
+        <>
+          <GoalForm
+            teen={ageOf(body.birthDate) < 18}
+            title={t("goal.leadOther", { name: body.name })}
+            initial={null}
+            busy={save.isPending}
+            onBack={() => setBody(null)}
+            onSubmit={async (goal) => {
+              const p = await save.mutateAsync({ input: { ...body, goal } });
+              nav(`/family/${p.id}`, { replace: true });
+            }}
+          />
+          <ErrorLine error={save.error} />
+        </>
+      )}
+    </Screen>
+  );
+}
+
+/** /family/:id — one person: goal and its history, body data, sign-in. */
+export function Member() {
+  const { id } = useParams();
+  const { data: me } = useMe();
+  const { data: profiles } = useProfiles();
+  const p = profiles?.find((x) => x.id === id);
+  const [mode, setMode] = useState<"view" | "goal" | "body">("view");
+  const parent = me?.role === "ADMIN";
+  if (!p) return <Screen title="" back="/family" />;
+
+  if (mode === "goal") return <GoalEdit profile={p} onDone={() => setMode("view")} />;
+  if (mode === "body") return <BodyEdit profile={p} parent={parent} onDone={() => setMode("view")} />;
+
+  return (
+    <Screen
+      title={
+        <span className="flex items-center gap-3">
+          <Avatar profile={p} size={40} /> {p.name}
+        </span>
+      }
+      back="/family"
+    >
+      <div className="space-y-4">
+        <GoalHistory profile={p} onChange={p.editable ? () => setMode("goal") : undefined} />
+        <BodyCard profile={p} onEdit={p.editable ? () => setMode("body") : undefined} />
+        {parent && <AccessCard profile={p} />}
+      </div>
+    </Screen>
+  );
+}
+
+function GoalHistory({ profile: p, onChange }: { profile: Profile; onChange?: () => void }) {
+  const { data: periods } = useGoals(p.id);
+  const { data: g } = useTargets(p.id);
+  const current = periods?.find((x) => x.current);
+  const past = (periods ?? []).filter((x) => !x.current);
+  return (
+    <>
+      <Card>
+        <div className="mb-1 text-sm font-semibold text-muted">{t("goal.current")}</div>
+        {current && (
+          <>
+            <div className="text-xl font-bold">{goalLabel(current.goal, p.teen)}</div>
+            <div className="text-sm text-muted">
+              {t("goal.since", { date: dateLabel(current.startedOn) })}
+              {current.goal !== "MAINTAIN" && ` · ${t(`pace.${current.pace}` as MessageKey)}`}
+              {current.targetWeightKg != null && ` · ${num(current.targetWeightKg)} кг`}
+            </div>
+            {current.focus.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {current.focus.map((f) => (
+                  <Badge key={f}>{t(`focus.${f}` as MessageKey)}</Badge>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+        {g && (
+          <div className="mt-3 grid grid-cols-4 gap-2 text-center text-sm">
+            <Num value={int(g.kcal)} label={t("n.kcal")} />
+            <Num value={int(g.proteinG)} label={`${t("n.protein")}, ${t("n.g")}`} />
+            <Num value={int(g.fiberG)} label={`${t("n.fiber")}, ${t("n.g")}`} />
+            <Num value={int(g.freeSugarMaxG)} label={`${t("n.sugar")} ≤`} />
+          </div>
+        )}
+        {current && <PeriodStats period={current} />}
+        {onChange && (
+          <button onClick={onChange} className="btn btn-ghost mt-4 w-full">
+            {t("goal.change")}
+          </button>
+        )}
+      </Card>
+      {past.length > 0 && (
+        <Card>
+          <h2 className="mb-2 text-lg font-bold">{t("goal.history")}</h2>
+          <ul className="divide-y divide-line">
+            {past.map((x) => (
+              <li key={x.id} className="py-3">
+                <div className="flex justify-between gap-2">
+                  <b>{goalLabel(x.goal, p.teen)}</b>
+                  <span className="text-sm text-muted">{t("goal.range", { from: dateLabel(x.startedOn), to: dateLabel(x.endedOn!) })}</span>
+                </div>
+                <PeriodStats period={x} />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </>
+  );
+}
+
+function PeriodStats({ period: x }: { period: GoalPeriod }) {
+  return (
+    <div className="mt-2 space-y-0.5 text-sm text-muted">
+      <div>
+        {t("goal.days", { n: x.days })} · {t("goal.logged", { n: x.loggedDays, total: x.days })}
+      </div>
+      {x.loggedDays > 0 ? (
+        <>
+          <div>{t("goal.avgKcal", { avg: int(x.avgKcal), target: int(x.targetKcal) })}</div>
+          <div>
+            {t("goal.avgProtein", { avg: int(x.avgProtein), target: int(x.targetProtein) })} · {t("goal.avgFiber", { avg: int(x.avgFiber), target: int(x.targetFiber) })}
+          </div>
+        </>
+      ) : (
+        <div>{t("goal.noLogs")}</div>
+      )}
+      {x.weightStart != null && x.weightEnd != null && <div>{t("goal.weight", { from: num(x.weightStart), to: num(x.weightEnd) })}</div>}
+    </div>
+  );
+}
+
+function Num({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="rounded-2xl bg-accent/10 py-2">
+      <div className="text-lg font-bold">{value}</div>
+      <div className="text-[11px] leading-tight text-muted">{label}</div>
+    </div>
+  );
+}
+
+function GoalEdit({ profile: p, onDone }: { profile: Profile; onDone: () => void }) {
+  const { data: periods } = useGoals(p.id);
+  const save = useSaveGoal(p.id);
+  const current = periods?.find((x) => x.current);
+  return (
+    <Screen title={p.name} onBack={onDone}>
+      <GoalForm
+        teen={p.teen}
+        title={p.me ? t("goal.title") : t("goal.leadOther", { name: p.name })}
+        initial={current ? { goal: current.goal, pace: current.pace, targetWeightKg: current.targetWeightKg, focus: current.focus, note: current.note } : null}
+        busy={save.isPending}
+        onSubmit={async (g) => {
+          await save.mutateAsync(g);
+          onDone();
+        }}
+      />
+      <ErrorLine error={save.error} />
+    </Screen>
+  );
+}
+
+/** The goal questionnaire: what, how fast, the weight wanted, what else matters. */
+export function GoalForm({
+  teen,
+  title,
+  initial,
+  busy,
+  onSubmit,
+  onBack,
+}: {
+  teen: boolean;
+  title: string;
+  initial: GoalInput | null;
+  busy: boolean;
+  onSubmit: (g: GoalInput) => void;
+  onBack?: () => void;
+}) {
+  const [g, setG] = useState<GoalInput>(initial ?? { goal: "MAINTAIN", pace: "NORMAL", targetWeightKg: null, focus: [], note: null });
+  const toggle = (f: Focus) => setG({ ...g, focus: g.focus.includes(f) ? g.focus.filter((x) => x !== f) : [...g.focus, f] });
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit(g);
+      }}
+      className="space-y-4"
+    >
+      <Card className="space-y-3">
+        <h2 className="text-xl font-bold">{title}</h2>
+        <p className="text-sm text-muted">{t("goal.lead")}</p>
+        {(["LOSE", "MAINTAIN", "GAIN"] as Goal[]).map((x) => (
+          <button
+            type="button"
+            key={x}
+            onClick={() => setG({ ...g, goal: x })}
+            className={`flex w-full items-center gap-3 rounded-2xl border-2 p-3 text-left transition ${g.goal === x ? "border-accent bg-accent/10" : "border-line"}`}
+          >
+            <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${g.goal === x ? "border-accent bg-accent text-accent-ink" : "border-line"}`}>
+              {g.goal === x && <Icon name="check" size={14} />}
+            </span>
+            <span>
+              <span className="block font-bold">{goalLabel(x, teen)}</span>
+              <span className="block text-sm text-muted">{t(`goal.${x}.hint` as MessageKey)}</span>
+            </span>
+          </button>
+        ))}
+      </Card>
+
+      {g.goal !== "MAINTAIN" && (
+        <Card className="space-y-3">
+          <h3 className="font-bold">{t("goal.pace")}</h3>
+          <Segmented<Pace> value={g.pace} options={["SLOW", "NORMAL", "FAST"]} label={(x) => t(`pace.${x}` as MessageKey)} onChange={(x) => setG({ ...g, pace: x })} />
+          <p className="text-sm text-muted">{t(`pace.${g.goal}.${g.pace}` as MessageKey)}</p>
+          <label className="block">
+            <span className="mb-1 block text-sm font-semibold">{t("goal.targetWeight")}</span>
+            <input
+              className="field"
+              type="number"
+              step="0.5"
+              inputMode="decimal"
+              value={g.targetWeightKg ?? ""}
+              onChange={(e) => setG({ ...g, targetWeightKg: e.target.value === "" ? null : Number(e.target.value) })}
+            />
+          </label>
+        </Card>
+      )}
+
+      <Card className="space-y-3">
+        <h3 className="font-bold">{t("goal.focus")}</h3>
+        <div className="flex flex-wrap gap-2">
+          {FOCUSES.map((f) => (
+            <button
+              type="button"
+              key={f}
+              onClick={() => toggle(f)}
+              className={`rounded-full px-4 py-2 text-sm font-semibold transition ${g.focus.includes(f) ? "bg-accent text-accent-ink" : "bg-accent/10 text-accent"}`}
+            >
+              {t(`focus.${f}` as MessageKey)}
+            </button>
+          ))}
+        </div>
+        <label className="block">
+          <span className="mb-1 block text-sm font-semibold">{t("goal.note")}</span>
+          <input className="field" value={g.note ?? ""} maxLength={500} onChange={(e) => setG({ ...g, note: e.target.value })} />
+        </label>
+      </Card>
+
+      <div className="flex gap-3">
+        {onBack && (
+          <button type="button" className="btn btn-ghost flex-1" onClick={onBack}>
+            {t("welcome.back")}
+          </button>
+        )}
+        <button className="btn flex-[2]" disabled={busy}>
+          {t("goal.save")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function BodyCard({ profile: p, onEdit }: { profile: Profile; onEdit?: () => void }) {
+  return (
+    <Card>
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-bold">{t("member.body")}</h2>
+        {onEdit && (
           <button onClick={onEdit} className="rounded-full p-2 text-muted" aria-label="edit">
             <Icon name="edit" />
           </button>
         )}
       </div>
+      <div className="mt-1 text-sm text-muted">
+        {t(`profile.sex.${p.sex}` as MessageKey)} · {t("family.age", { n: p.age })} · {num(p.heightCm)} см · {num(p.weightKg)} кг
+      </div>
+      <div className="text-sm text-muted">{t(`profile.pal.${p.basePal.toFixed(1)}` as MessageKey)}</div>
     </Card>
   );
 }
 
-function ProfileForm({ profile, isAdmin, meId, onDone }: { profile: Profile | null; isAdmin: boolean; meId?: string; onDone: () => void }) {
+function BodyEdit({ profile: p, parent, onDone }: { profile: Profile; parent: boolean; onDone: () => void }) {
   const save = useSaveProfile();
   const del = useDeleteProfile();
-  const { data: users } = useUsers(isAdmin);
-  const [f, setF] = useState<ProfileInput>(
-    profile ?? {
-      userId: isAdmin ? null : (meId ?? null),
-      name: "",
-      sex: "FEMALE",
-      birthDate: "2012-01-01",
-      heightCm: 160,
-      weightKg: 50,
-      basePal: 1.5,
-      goal: "MAINTAIN",
-      exerciseFactor: null,
-      teenView: "FULL",
-      color: COLORS[0],
-    },
+  const nav = useNavigate();
+  const { data: g } = useTargets(p.id);
+  return (
+    <Screen title={p.name} onBack={onDone}>
+      <BodyForm
+        initial={p}
+        teenControls={parent}
+        busy={save.isPending}
+        submitLabel={t("profile.save")}
+        onSubmit={async (input) => {
+          await save.mutateAsync({ id: p.id, input });
+          onDone();
+        }}
+      />
+      <ErrorLine error={save.error ?? del.error} />
+      {g && (
+        <p className="mt-3 text-center text-sm text-muted">
+          {t("profile.targets")}: {int(g.kcal)} {t("n.kcal")}, {t(`profile.formula.${g.bmrFormula}` as MessageKey)}
+        </p>
+      )}
+      {parent && !p.me && (
+        <button
+          type="button"
+          className="mt-4 w-full py-2 text-sm font-semibold text-danger"
+          onClick={async () => {
+            if (confirm(`${t("profile.delete")}: ${p.name}?`)) {
+              await del.mutateAsync(p.id);
+              nav("/family", { replace: true });
+            }
+          }}
+        >
+          {t("profile.delete")}
+        </button>
+      )}
+    </Screen>
   );
-  const { data: g } = useTargets(profile?.id);
-  const up = <K extends keyof ProfileInput>(k: K, v: ProfileInput[K]) => setF({ ...f, [k]: v });
-  const age = Math.floor((Date.now() - new Date(f.birthDate).getTime()) / (365.25 * 864e5));
+}
 
-  async function submit(e: FormEvent) {
+/** Name, sex, birthday, height, weight, an ordinary day's activity. */
+export function BodyForm({
+  initial,
+  onSubmit,
+  submitLabel,
+  busy,
+  teenControls,
+  fixedName,
+}: {
+  initial: Partial<Omit<ProfileInput, "goal">> | null;
+  onSubmit: (p: ProfileInput) => void;
+  submitLabel: string;
+  busy?: boolean;
+  teenControls?: boolean;
+  fixedName?: string;
+}) {
+  const [f, setF] = useState<ProfileInput>({
+    name: initial?.name ?? fixedName ?? "",
+    sex: initial?.sex ?? "FEMALE",
+    birthDate: initial?.birthDate ?? "",
+    heightCm: initial?.heightCm ?? 0,
+    weightKg: initial?.weightKg ?? 0,
+    basePal: initial?.basePal ?? 1.5,
+    exerciseFactor: initial?.exerciseFactor ?? null,
+    teenView: initial?.teenView ?? "FULL",
+    color: initial?.color ?? COLORS[Math.floor(Math.random() * COLORS.length)],
+  });
+  const up = <K extends keyof ProfileInput>(k: K, v: ProfileInput[K]) => setF({ ...f, [k]: v });
+  const age = f.birthDate ? ageOf(f.birthDate) : 99;
+
+  function submit(e: FormEvent) {
     e.preventDefault();
-    await save.mutateAsync({ id: profile?.id, input: f });
-    onDone();
+    onSubmit(f);
   }
 
   return (
@@ -116,102 +465,115 @@ function ProfileForm({ profile, isAdmin, meId, onDone }: { profile: Profile | nu
           ))}
         </div>
         <Segmented<Sex> value={f.sex} options={["FEMALE", "MALE"]} label={(s) => t(`profile.sex.${s}` as MessageKey)} onChange={(v) => up("sex", v)} />
-        <div className="grid grid-cols-3 gap-3">
-          <Field label="profile.birthDate">
-            <input className="field" type="date" value={f.birthDate} onChange={(e) => up("birthDate", e.target.value)} required />
-          </Field>
+        <Field label="profile.birthDate">
+          <input className="field" type="date" value={f.birthDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => up("birthDate", e.target.value)} required />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
           <Field label="profile.height">
-            <input className="field" type="number" step="0.5" inputMode="decimal" value={f.heightCm} onChange={(e) => up("heightCm", Number(e.target.value))} required />
+            <input className="field" type="number" step="0.5" min={80} max={250} inputMode="decimal" value={f.heightCm || ""} onChange={(e) => up("heightCm", Number(e.target.value))} required />
           </Field>
           <Field label="profile.weight">
-            <input className="field" type="number" step="0.1" inputMode="decimal" value={f.weightKg} onChange={(e) => up("weightKg", Number(e.target.value))} required />
+            <input className="field" type="number" step="0.1" min={20} max={300} inputMode="decimal" value={f.weightKg || ""} onChange={(e) => up("weightKg", Number(e.target.value))} required />
           </Field>
         </div>
       </Card>
 
-      <Card className="space-y-3">
-        <Field label="profile.pal">
-          <select className="field" value={f.basePal} onChange={(e) => up("basePal", Number(e.target.value))}>
-            {PALS.map((p) => (
-              <option key={p} value={p}>
-                {p.toFixed(1)} — {t(`profile.pal.${p.toFixed(1)}` as MessageKey)}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="profile.goal">
-          <Segmented<Goal> value={f.goal} options={["LOSE", "MAINTAIN", "GAIN"]} label={(s) => t(`profile.goal.${s}` as MessageKey)} onChange={(v) => up("goal", v)} />
-        </Field>
-        {isAdmin && age < 18 && (
-          <Field label="profile.teenView">
-            <Segmented<TeenView>
-              value={f.teenView}
-              options={["FULL", "NO_NUMBERS", "HABITS"]}
-              label={(s) => t(`profile.teenView.${s}` as MessageKey)}
-              onChange={(v) => up("teenView", v)}
-            />
-          </Field>
-        )}
-        {isAdmin && (
-          <Field label="profile.user">
-            <select className="field" value={f.userId ?? ""} onChange={(e) => up("userId", e.target.value || null)}>
-              <option value="">{t("profile.noUser")}</option>
-              {(users ?? []).map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name} ({u.login})
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
+      <Card className="space-y-2">
+        <h3 className="font-bold">{t("profile.pal")}</h3>
+        {PALS.map((p) => (
+          <button
+            type="button"
+            key={p}
+            onClick={() => up("basePal", p)}
+            className={`flex w-full items-center gap-3 rounded-2xl border-2 px-3 py-2.5 text-left text-sm font-semibold transition ${f.basePal === p ? "border-accent bg-accent/10" : "border-line"}`}
+          >
+            <span className={`h-4 w-4 shrink-0 rounded-full border-2 ${f.basePal === p ? "border-accent bg-accent" : "border-line"}`} />
+            {t(`profile.pal.${p.toFixed(1)}` as MessageKey)}
+          </button>
+        ))}
       </Card>
 
-      {g && (
-        <Card>
-          <h2 className="mb-1 text-lg font-bold">{t("profile.targets")}</h2>
-          <p className="mb-3 text-sm text-muted">{t(`profile.formula.${g.bmrFormula}` as MessageKey)}</p>
-          <div className="grid grid-cols-2 gap-2 text-sm">
-            <span>{t("n.kcal")}</span>
-            <b className="text-right">{int(g.kcal)}</b>
-            <span>{t("n.protein")}</span>
-            <b className="text-right">{int(g.proteinG)} {t("n.g")}</b>
-            <span>{t("n.fat")}</span>
-            <b className="text-right">{int(g.fatG)} {t("n.g")}</b>
-            <span>{t("n.carbs")}</span>
-            <b className="text-right">{int(g.carbsG)} {t("n.g")}</b>
-            <span>{t("n.fiber")}</span>
-            <b className="text-right">{int(g.fiberG)} {t("n.g")}</b>
-          </div>
-          {g.notes.map((n) => (
-            <p key={n} className="mt-2 text-sm text-muted">
-              {t(`note.${n}` as MessageKey)}
-            </p>
-          ))}
+      {teenControls && age < 18 && (
+        <Card className="space-y-2">
+          <h3 className="font-bold">{t("profile.teenView")}</h3>
+          <Segmented<TeenView> value={f.teenView} options={["FULL", "NO_NUMBERS", "HABITS"]} label={(s) => t(`profile.teenView.${s}` as MessageKey)} onChange={(v) => up("teenView", v)} />
         </Card>
       )}
 
-      <button className="btn w-full" disabled={save.isPending}>
-        {t("profile.save")}
+      <button className="btn w-full" disabled={busy}>
+        {submitLabel}
       </button>
-      {profile && isAdmin && (
-        <button
-          type="button"
-          className="w-full py-2 text-sm font-semibold text-danger"
-          onClick={async () => {
-            if (confirm(`${t("profile.delete")}: ${profile.name}?`)) {
-              await del.mutateAsync(profile.id);
-              onDone();
-            }
-          }}
-        >
-          {t("profile.delete")}
-        </button>
-      )}
     </form>
   );
 }
 
-function Field({ label, children }: { label: MessageKey; children: React.ReactNode }) {
+function AccessCard({ profile: p }: { profile: Profile }) {
+  const set = useSetAccess(p.id);
+  const remove = useRemoveAccess(p.id);
+  const [open, setOpen] = useState(false);
+  const [login, setLogin] = useState("");
+  const [password, setPassword] = useState("");
+  const [parent, setParent] = useState(p.parent);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    await set.mutateAsync(p.login ? { password: password || undefined, parent } : { login, password, parent });
+    setOpen(false);
+    setPassword("");
+  }
+
+  return (
+    <Card className="space-y-3">
+      <h2 className="text-lg font-bold">{t("member.access")}</h2>
+      <p className="text-sm text-muted">{p.login ? t("member.accessHas", { login: p.login }) : t("member.accessNone")}</p>
+      {!open ? (
+        <button className="btn btn-ghost w-full" onClick={() => setOpen(true)}>
+          {p.login ? t("member.newPassword") : t("member.giveAccess")}
+        </button>
+      ) : (
+        <form onSubmit={submit} className="space-y-3">
+          {!p.login && (
+            <Field label="login.login">
+              <input className="field" value={login} onChange={(e) => setLogin(e.target.value.trim())} pattern="[a-zA-Z0-9._\-]{2,32}" autoCapitalize="none" required />
+            </Field>
+          )}
+          <Field label={p.login ? "member.newPassword" : "member.password"}>
+            <input className="field" type="text" value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} required={!p.login} autoComplete="new-password" />
+          </Field>
+          {!p.me && (
+            <label className="flex items-center gap-3 text-sm font-semibold">
+              <input type="checkbox" className="h-5 w-5 accent-[var(--accent)]" checked={parent} onChange={(e) => setParent(e.target.checked)} />
+              {t("member.parentRole")}
+            </label>
+          )}
+          <button className="btn w-full" disabled={set.isPending}>
+            {t("member.saveAccess")}
+          </button>
+        </form>
+      )}
+      <ErrorLine error={set.error ?? remove.error} />
+      {p.login && !p.me && (
+        <button
+          className="w-full py-1 text-sm font-semibold text-danger"
+          onClick={() => {
+            if (confirm(`${t("member.removeAccess")}: ${p.name}?`)) remove.mutate();
+          }}
+        >
+          {t("member.removeAccess")}
+        </button>
+      )}
+    </Card>
+  );
+}
+
+export function ErrorLine({ error }: { error: unknown }) {
+  if (!error) return null;
+  const code = error instanceof ApiError ? error.code : "generic";
+  const key = `error.${code}` as MessageKey;
+  return <p className="mt-3 text-center text-sm font-semibold text-danger">{t(key) === key ? t("error.generic") : t(key)}</p>;
+}
+
+export function Field({ label, children }: { label: MessageKey; children: React.ReactNode }) {
   return (
     <label className="block">
       <span className="mb-1 block text-sm font-semibold">{t(label)}</span>
@@ -235,4 +597,16 @@ export function Segmented<T extends string>({ value, options, label, onChange }:
       ))}
     </div>
   );
+}
+
+export function ageOf(birthDate: string) {
+  const b = new Date(birthDate + "T12:00:00");
+  const now = new Date();
+  let age = now.getFullYear() - b.getFullYear();
+  if (now.getMonth() < b.getMonth() || (now.getMonth() === b.getMonth() && now.getDate() < b.getDate())) age--;
+  return age;
+}
+
+function dateLabel(iso: string) {
+  return new Date(iso + "T12:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "short", year: "numeric" });
 }

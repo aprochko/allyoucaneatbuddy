@@ -28,8 +28,8 @@ public final class TargetCalculator {
 
         double kcal = switch (p.goal()) {
             case MAINTAIN -> tee;
-            case LOSE -> tee - Math.min(500, tee * (teen ? 0.15 : 0.20));
-            case GAIN -> tee + (teen ? 400 : 300);
+            case LOSE -> tee - deficit(p.pace(), tee, teen);
+            case GAIN -> tee + surplus(p.pace(), teen);
         };
         if (kcal < bmr) {
             kcal = bmr;
@@ -44,10 +44,16 @@ public final class TargetCalculator {
             double base = p.ageYears() >= 65 ? 1.0 : 0.8;
             proteinPerKg = p.goal() == Goal.LOSE ? Math.max(base, 1.2) : base;
         }
+        if (p.focus().contains(Focus.MORE_PROTEIN)) {
+            proteinPerKg = Math.max(proteinPerKg, teen ? 1.2 : 1.4);
+        }
         double protein = round1(proteinPerKg * p.weightKg());
         double fat = round1(kcal * 0.30 / 9);
         double carbs = round1(Math.max(0, kcal - protein * 4 - fat * 9) / 4);
-        double fiber = teen ? Math.max(20, Math.round(kcal / 1000 * 10)) : 30;
+        double fiber = (teen ? Math.max(20, Math.round(kcal / 1000 * 10)) : 30)
+                + (p.focus().contains(Focus.MORE_FIBER) ? 5 : 0);
+        double sugarShare = p.focus().contains(Focus.LESS_SUGAR) ? 0.05 : 0.10;
+        double salt = p.focus().contains(Focus.LESS_SALT) ? 5.0 : 6.0;
 
         return new DailyTargets(
                 (int) kcal,
@@ -57,12 +63,29 @@ public final class TargetCalculator {
                 fat,
                 carbs,
                 fiber,
-                round1(kcal * 0.10 / 4),
-                6.0,
+                round1(kcal * sugarShare / 4),
+                salt,
                 ReferenceValues.waterMl(p.ageYears()),
                 ReferenceValues.micro(p.sex(), p.ageYears()),
                 p.ageYears() >= 18 ? "mifflin_st_jeor" : "schofield",
                 List.copyOf(notes));
+    }
+
+    /** Daily deficit: a share of TEE with a cap. NORMAL is what the app did before paces existed. */
+    static double deficit(Pace pace, double tee, boolean teen) {
+        return switch (pace) {
+            case SLOW -> Math.min(300, tee * 0.10);
+            case NORMAL -> Math.min(500, tee * (teen ? 0.15 : 0.20));
+            case FAST -> teen ? Math.min(500, tee * 0.20) : Math.min(750, tee * 0.25);
+        };
+    }
+
+    static double surplus(Pace pace, boolean teen) {
+        return switch (pace) {
+            case SLOW -> 200;
+            case NORMAL -> teen ? 400 : 300;
+            case FAST -> 500;
+        };
     }
 
     private static double round1(double v) {

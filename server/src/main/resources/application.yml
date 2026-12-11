@@ -51,3 +51,7 @@ nyam:
     # Empty: no admin is created. Set it for the first start, then change the password in the app.
     password: ${NYAM_ADMIN_PASSWORD:}
     name: ${NYAM_ADMIN_NAME:Админ}
+  ai:
+    # Anthropic API key (console.anthropic.com); empty: photo and text recognition are off.
+    api-key: ${NYAM_ANTHROPIC_API_KEY:}
+    model: ${NYAM_AI_MODEL:claude-opus-5-5}

@@ -15,7 +15,7 @@ export function useSelectedProfile(me: Me | null | undefined, profiles: Profile[
     }
   });
   const list = profiles ?? [];
-  const current = list.find((p) => p.id === id) ?? list.find((p) => p.userId === me?.id) ?? list[0];
+  const current = list.find((p) => p.id === id) ?? list.find((p) => p.id === me?.profileId) ?? list[0];
   useEffect(() => {
     if (current && current.id !== id) setId(current.id);
   }, [current, id]);

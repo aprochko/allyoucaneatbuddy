@@ -50,6 +50,14 @@ public class UserRepository {
         jdbc.sql("UPDATE users SET password_hash = ? WHERE id = ?").params(passwordHash, id).update();
     }
 
+    public void setRole(UUID id, Role role) {
+        jdbc.sql("UPDATE users SET role = ? WHERE id = ?").params(role.name(), id).update();
+    }
+
+    public void setDisplayName(UUID id, String name) {
+        jdbc.sql("UPDATE users SET display_name = ? WHERE id = ?").params(name, id).update();
+    }
+
     public void delete(UUID id) {
         jdbc.sql("DELETE FROM users WHERE id = ?").param(id).update();
     }
