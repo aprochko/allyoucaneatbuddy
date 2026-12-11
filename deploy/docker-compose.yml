@@ -46,6 +46,8 @@ services:
       NYAM_SECURE_COOKIE: "true"
       NYAM_ZONE: ${NYAM_ZONE:-Europe/Berlin}
       NYAM_MAX_HEAP: ${NYAM_MAX_HEAP:-256m}
+      NYAM_ANTHROPIC_API_KEY: ${NYAM_ANTHROPIC_API_KEY:-}
+      NYAM_AI_MODEL: ${NYAM_AI_MODEL:-claude-opus-5-5}
       TZ: ${NYAM_ZONE:-Europe/Berlin}
     stop_grace_period: 40s
     mem_limit: 512m
