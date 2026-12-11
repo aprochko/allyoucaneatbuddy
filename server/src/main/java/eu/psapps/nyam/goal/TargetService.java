@@ -22,7 +22,24 @@ public class TargetService {
     }
 
     Person person(Profile p, LocalDate day, double weightKg) {
-        var period = goals.activeOn(p.id(), day).orElse(null);
+        return person(p, day, weightKg, goals.activeOn(p.id(), day).orElse(null));
+    }
+
+    /**
+     * The goal period in force on each day, from one read: the newest that started by then, else the first one.
+     * For statistics over many days.
+     */
+    public java.util.function.Function<LocalDate, GoalPeriod> periods(java.util.UUID profileId) {
+        var all = goals.findAll(profileId);
+        return day -> all.stream().filter(g -> !g.startedOn().isAfter(day)).findFirst()
+                .orElse(all.isEmpty() ? null : all.get(all.size() - 1));
+    }
+
+    public DailyTargets on(Profile p, LocalDate day, GoalPeriod period) {
+        return TargetCalculator.compute(person(p, day, p.weightKg(), period));
+    }
+
+    static Person person(Profile p, LocalDate day, double weightKg, GoalPeriod period) {
         return period == null
                 ? new Person(p.sex(), p.ageOn(day), weightKg, p.heightCm(), p.basePal(), p.goal())
                 : new Person(p.sex(), p.ageOn(day), weightKg, p.heightCm(), p.basePal(), period.goal(),
