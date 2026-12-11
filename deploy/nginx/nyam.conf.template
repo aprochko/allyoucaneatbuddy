@@ -1,8 +1,10 @@
 # TLS for ${NYAM_DOMAIN}; the edge (github.com/aprochko/server) passes connections with a PROXY protocol header.
 limit_req_zone $binary_remote_addr zone=nyam_auth:1m rate=10r/m;
 
+# The app container(s) to send requests to: written by deploy/autodeploy.sh (the running container by name), which
+# switches it to a new container once that one is ready and reloads nginx gracefully before the old one stops.
 upstream nyam_app {
-    server app:8080;
+    include /etc/nginx/upstream/app.conf;
     keepalive 8;
 }
 
@@ -31,6 +33,7 @@ server {
     # Meal photos (the app shrinks them first).
     client_max_body_size 16m;
 
+    proxy_connect_timeout 2s;
     proxy_http_version 1.1;
     proxy_set_header Connection "";
     proxy_set_header Host $host;

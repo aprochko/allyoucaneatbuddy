@@ -15,6 +15,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -52,24 +53,34 @@ public class DiaryController {
     public record EntryInput(
             LocalDate day,
             Instant eatenAt,
-            @NotNull MealType meal,
+            @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{1,40}") String meal,
             EntrySource source,
             @Size(max = 500) String note,
+            @Size(max = 4000) String prompt,
+            @Size(max = 8) List<UUID> photoIds,
             @NotEmpty @Size(max = 50) List<@Valid ItemInput> items) {}
 
     public record GramsInput(@DecimalMin("0.1") @DecimalMax("5000") double grams) {}
 
-    public record DayView(LocalDate day, List<DiaryRepository.Entry> entries, Amounts totals, DailyTargets targets) {}
+    public record MealInput(@NotNull @Pattern(regexp = "[A-Za-z0-9_-]{1,40}") String meal) {}
+
+    /** {@code meals}: the profile's meals in order, then any removed one that still has entries of this day. */
+    public record DayView(LocalDate day, List<MealSlot> meals, List<DiaryRepository.Entry> entries, Amounts totals,
+            DailyTargets targets) {}
 
     private final DiaryRepository diary;
     private final FoodRepository foods;
     private final ProfileAccess access;
     private final NyamProperties props;
     private final TargetService targets;
+    private final MealSlotRepository slots;
+    private final PhotoRepository photos;
 
     public DiaryController(DiaryRepository diary, FoodRepository foods, ProfileAccess access, NyamProperties props,
-            TargetService targets) {
+            TargetService targets, MealSlotRepository slots, PhotoRepository photos) {
+        this.photos = photos;
         this.targets = targets;
+        this.slots = slots;
         this.diary = diary;
         this.foods = foods;
         this.access = access;
@@ -82,7 +93,19 @@ public class DiaryController {
         var entries = diary.day(profileId, day);
         Amounts totals = entries.stream().flatMap(e -> e.items().stream()).map(DiaryRepository.Item::amounts)
                 .reduce(Amounts.ZERO, Amounts::plus);
-        return new DayView(day, entries, totals, targets.on(p, day));
+        var meals = new java.util.ArrayList<>(slots.active(profileId));
+        var all = slots.all(profileId);
+        entries.stream().map(DiaryRepository.Entry::meal).distinct()
+                .filter(k -> meals.stream().noneMatch(m -> m.key().equals(k)))
+                .forEach(k -> meals.add(all.getOrDefault(k, new MealSlot(k, null, null))));
+        return new DayView(day, meals, entries, totals, targets.on(p, day));
+    }
+
+    private String meal(UUID profileId, String key) {
+        if (!slots.all(profileId).containsKey(key)) {
+            throw ApiException.bad("unknown_meal");
+        }
+        return key;
     }
 
     private Food food(ItemInput item, AuthUser user) {
@@ -108,8 +131,12 @@ public class DiaryController {
         access.write(user, profileId);
         Instant at = in.eatenAt() == null ? Instant.now() : in.eatenAt();
         LocalDate day = in.day() == null ? LocalDate.ofInstant(at, props.zone()) : in.day();
-        UUID entry = diary.insertEntry(profileId, day, at, in.meal(),
-                in.source() == null ? EntrySource.MANUAL : in.source(), blankToNull(in.note()), user.id());
+        UUID entry = diary.insertEntry(profileId, day, at, meal(profileId, in.meal()),
+                in.source() == null ? EntrySource.MANUAL : in.source(), blankToNull(in.note()), blankToNull(in.prompt()),
+                user.id());
+        if (in.photoIds() != null) {
+            photos.link(entry, user.id(), in.photoIds());
+        }
         int position = 0;
         for (ItemInput item : in.items()) {
             Food food = food(item, user);
@@ -133,6 +160,39 @@ public class DiaryController {
                 Amounts.round(a.protein() * k, 1), Amounts.round(a.fat() * k, 1), Amounts.round(a.carbs() * k, 1),
                 Amounts.round(a.sugar() * k, 1), Amounts.round(a.fiber() * k, 1), Amounts.round(a.salt() * k, 2),
                 micro));
+    }
+
+    @DeleteMapping("/api/meals/{entryId}/items/{itemId}")
+    public void deleteItem(@AuthenticationPrincipal AuthUser user, @PathVariable UUID entryId,
+            @PathVariable UUID itemId) {
+        UUID profileId = diary.profileOfEntry(entryId).orElseThrow(ApiException::notFound);
+        access.write(user, profileId);
+        diary.deleteItem(entryId, itemId);
+    }
+
+    /** A meal photo: of an entry, for whoever may see that profile; not yet saved, only for who uploaded it. */
+    @GetMapping("/api/photos/{id}")
+    public org.springframework.http.ResponseEntity<byte[]> photo(@AuthenticationPrincipal AuthUser user,
+            @PathVariable UUID id) {
+        var p = photos.find(id).orElseThrow(ApiException::notFound);
+        if (p.entryId() != null) {
+            access.read(diary.profileOfEntry(p.entryId()).orElseThrow(ApiException::notFound));
+        } else if (!user.id().equals(p.createdBy())) {
+            throw ApiException.notFound();
+        }
+        return org.springframework.http.ResponseEntity.ok()
+                .contentType(org.springframework.http.MediaType.parseMediaType(p.mediaType()))
+                .cacheControl(org.springframework.http.CacheControl.maxAge(java.time.Duration.ofDays(30)).cachePrivate())
+                .body(p.data());
+    }
+
+    /** Moves an entry to another meal of its day. */
+    @PutMapping("/api/meals/{entryId}/meal")
+    public void move(@AuthenticationPrincipal AuthUser user, @PathVariable UUID entryId,
+            @Valid @RequestBody MealInput in) {
+        UUID profileId = diary.profileOfEntry(entryId).orElseThrow(ApiException::notFound);
+        access.write(user, profileId);
+        diary.setMeal(entryId, meal(profileId, in.meal()));
     }
 
     @DeleteMapping("/api/meals/{entryId}")

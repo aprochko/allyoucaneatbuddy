@@ -11,8 +11,10 @@ export function Screen({
   action,
   back,
   onBack,
+  wide,
   children,
 }: {
+  wide?: boolean;
   title?: ReactNode;
   action?: ReactNode;
   back?: string;
@@ -29,7 +31,7 @@ export function Screen({
     </button>
   ) : null;
   return (
-    <main className="mx-auto max-w-xl px-4 pb-32 pt-safe">
+    <main className={`mx-auto px-4 pb-32 pt-safe ${wide ? "max-w-xl lg:max-w-6xl" : "max-w-xl"}`}>
       {(title || action || backButton) && (
         <header className="mb-4 mt-2 flex items-center justify-between gap-3">
           <h1 className="flex min-w-0 items-center gap-1 text-3xl font-extrabold tracking-tight">

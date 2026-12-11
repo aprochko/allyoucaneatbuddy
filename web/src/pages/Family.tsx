@@ -4,6 +4,7 @@ import { ApiError } from "../api/client";
 import { useDeleteProfile, useGoals, useMe, useProfiles, useRemoveAccess, useSaveGoal, useSaveProfile, useSetAccess, useTargets } from "../api/hooks";
 import { FOCUSES, type Focus, type Goal, type GoalInput, type GoalPeriod, type Pace, type Profile, type ProfileInput, type Sex, type TeenView } from "../api/types";
 import { Icon } from "../components/Icon";
+import { MealsEditor } from "../components/MealsEditor";
 import { Avatar } from "../components/ProfileChips";
 import { Card, Screen } from "../components/Screen";
 import { int, num, t } from "../i18n";
@@ -133,6 +134,7 @@ export function Member() {
       <div className="space-y-4">
         <GoalHistory profile={p} onChange={p.editable ? () => setMode("goal") : undefined} />
         <BodyCard profile={p} onEdit={p.editable ? () => setMode("body") : undefined} />
+        <MealsEditor profileId={p.id} editable={p.editable} />
         {parent && <AccessCard profile={p} />}
       </div>
     </Screen>

@@ -2,8 +2,17 @@ export type Role = "ADMIN" | "MEMBER";
 export type Sex = "MALE" | "FEMALE";
 export type Goal = "MAINTAIN" | "LOSE" | "GAIN";
 export type TeenView = "FULL" | "NO_NUMBERS" | "HABITS";
-export type MealType = "BREAKFAST" | "LUNCH" | "DINNER" | "SNACK";
-export const MEALS: MealType[] = ["BREAKFAST", "LUNCH", "DINNER", "SNACK"];
+/** The key of a meal of a profile's day: BREAKFAST, LUNCH, DINNER, SNACK or one the person added (c…). */
+export type MealType = string;
+export const STANDARD_MEALS = ["BREAKFAST", "LUNCH", "DINNER", "SNACK"];
+
+export interface MealSlot {
+  key: string;
+  /** null: the standard name of the key */
+  name: string | null;
+  /** "HH:MM" or "HH:MM:SS": from this time on new food goes here by default */
+  startsAt: string | null;
+}
 
 export interface Me {
   id: string;
@@ -110,6 +119,7 @@ export interface RecognizedItem {
 export interface Recognition {
   items: RecognizedItem[];
   comment: string | null;
+  photoIds: string[];
 }
 
 export type ItemInput = { foodId: string; grams: number } | { estimate: Estimate & { name: string }; grams: number };
@@ -173,11 +183,14 @@ export interface Entry {
   meal: MealType;
   source: string;
   note: string | null;
+  prompt: string | null;
+  photoIds: string[];
   items: Item[];
 }
 
 export interface DayView {
   day: string;
+  meals: MealSlot[];
   entries: Entry[];
   totals: Amounts;
   targets: Targets;

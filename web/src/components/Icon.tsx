@@ -14,6 +14,13 @@ const PATHS = {
   close: "M6 6l12 12M18 6L6 18",
   check: "M5 12l5 5l9-10",
   edit: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4",
+  send: "M5 12l15-7l-4 15l-3.5-6.5zM12.5 13.5L20 5",
+  move: "M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3",
+  chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  bulb: "M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3",
+  chat: "M4 5h16v11H9l-5 4z",
+  up: "M6 15l6-6l6 6",
+  down: "M6 9l6 6l6-6",
 } as const;
 
 export type IconName = keyof typeof PATHS;

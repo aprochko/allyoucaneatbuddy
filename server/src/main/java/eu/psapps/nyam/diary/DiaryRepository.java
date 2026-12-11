@@ -19,8 +19,8 @@ public class DiaryRepository {
 
     public record Item(UUID id, UUID foodId, String name, double grams, Amounts amounts) {}
 
-    public record Entry(UUID id, UUID profileId, LocalDate day, Instant eatenAt, MealType meal, EntrySource source,
-            String note, List<Item> items) {}
+    public record Entry(UUID id, UUID profileId, LocalDate day, Instant eatenAt, String meal, EntrySource source,
+            String note, String prompt, List<UUID> photoIds, List<Item> items) {}
 
     private static final TypeReference<Map<String, Double>> MAP = new TypeReference<>() {};
 
@@ -32,12 +32,12 @@ public class DiaryRepository {
         this.json = json;
     }
 
-    public UUID insertEntry(UUID profileId, LocalDate day, Instant eatenAt, MealType meal, EntrySource source,
-            String note, UUID createdBy) {
+    public UUID insertEntry(UUID profileId, LocalDate day, Instant eatenAt, String meal, EntrySource source,
+            String note, String prompt, UUID createdBy) {
         return jdbc.sql("""
-                        INSERT INTO meal_entries (profile_id, eaten_on, eaten_at, meal, source, note, created_by)
-                        VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id""")
-                .params(profileId, day, Timestamp.from(eatenAt), meal.name(), source.name(), note, createdBy)
+                        INSERT INTO meal_entries (profile_id, eaten_on, eaten_at, meal, source, note, prompt, created_by)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""")
+                .params(profileId, day, Timestamp.from(eatenAt), meal, source.name(), note, prompt, createdBy)
                 .query(UUID.class).single();
     }
 
@@ -53,6 +53,17 @@ public class DiaryRepository {
 
     public Optional<UUID> profileOfEntry(UUID entryId) {
         return jdbc.sql("SELECT profile_id FROM meal_entries WHERE id = ?").param(entryId).query(UUID.class).optional();
+    }
+
+    public void setMeal(UUID entryId, String meal) {
+        jdbc.sql("UPDATE meal_entries SET meal = ? WHERE id = ?").params(meal, entryId).update();
+    }
+
+    /** Removes one item; an entry left without items is removed too. */
+    public void deleteItem(UUID entryId, UUID itemId) {
+        jdbc.sql("DELETE FROM meal_items WHERE entry_id = ? AND id = ?").params(entryId, itemId).update();
+        jdbc.sql("DELETE FROM meal_entries e WHERE id = ? AND NOT EXISTS (SELECT 1 FROM meal_items WHERE entry_id = e.id)")
+                .param(entryId).update();
     }
 
     public void deleteEntry(UUID entryId) {
@@ -79,13 +90,13 @@ public class DiaryRepository {
     public List<Entry> day(UUID profileId, LocalDate day) {
         Map<UUID, Entry> entries = new LinkedHashMap<>();
         jdbc.sql("""
-                        SELECT e.id, e.profile_id, e.eaten_on, e.eaten_at, e.meal, e.source, e.note
+                        SELECT e.id, e.profile_id, e.eaten_on, e.eaten_at, e.meal, e.source, e.note, e.prompt
                         FROM meal_entries e WHERE e.profile_id = ? AND e.eaten_on = ? ORDER BY e.eaten_at, e.created_at""")
                 .params(profileId, day)
                 .query((rs, i) -> new Entry(rs.getObject("id", UUID.class), rs.getObject("profile_id", UUID.class),
                         rs.getObject("eaten_on", LocalDate.class), rs.getTimestamp("eaten_at").toInstant(),
-                        MealType.valueOf(rs.getString("meal")), EntrySource.valueOf(rs.getString("source")),
-                        rs.getString("note"), new ArrayList<>()))
+                        rs.getString("meal"), EntrySource.valueOf(rs.getString("source")),
+                        rs.getString("note"), rs.getString("prompt"), new ArrayList<>(), new ArrayList<>()))
                 .list().forEach(e -> entries.put(e.id(), e));
         if (entries.isEmpty()) {
             return List.of();
@@ -98,6 +109,12 @@ public class DiaryRepository {
                 .params(profileId, day)
                 .query((rs, i) -> Map.entry(rs.getObject("entry_id", UUID.class), item(rs)))
                 .list().forEach(row -> entries.get(row.getKey()).items().add(row.getValue()));
+        jdbc.sql("""
+                        SELECT p.entry_id, p.id FROM meal_photos p JOIN meal_entries e ON e.id = p.entry_id
+                        WHERE e.profile_id = ? AND e.eaten_on = ? ORDER BY p.created_at""")
+                .params(profileId, day)
+                .query((rs, i) -> Map.entry(rs.getObject("entry_id", UUID.class), rs.getObject("id", UUID.class)))
+                .list().forEach(row -> entries.get(row.getKey()).photoIds().add(row.getValue()));
         return List.copyOf(entries.values());
     }
 

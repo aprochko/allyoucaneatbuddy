@@ -48,7 +48,12 @@ public class FoodRecognizer {
             carbohydrates without fiber; salt in grams of salt, not sodium.
             - Account for visible oil, butter, sauces and dressings; if something likely is hidden (frying oil, sugar \
             in tea), include your best estimate and mention it in the comment.
-            - If there is no food in the photo or the text, return no items and say so in the comment.""";
+            - If there is no food in the photo or the text, return no items and say so in the comment.
+            - The person may correct an earlier answer («котлета была больше», «добавь хлеб», «без масла»): then             return the whole updated list, keeping the items and grams the correction does not touch (the grams             in the current list may have been set by the person and are right).
+            - The comment: one or two short sentences in Russian, for the person; no need to repeat the list.""";
+
+    /** A photo for the request. */
+    public record Image(byte[] data, String mediaType) {}
 
     private final NyamProperties.Ai config;
     private volatile AnthropicClient client;
@@ -61,12 +66,12 @@ public class FoodRecognizer {
         return config != null && config.enabled();
     }
 
-    /** @param image JPEG/PNG/WEBP bytes or null; @param text the description or null */
-    public Recognition recognize(byte[] image, String mediaType, String text) {
+    /** @param images photos of the meal (may be none); @param ask the question built by the caller */
+    public Recognition recognize(List<Image> images, String ask) {
         if (!enabled()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai_disabled");
         }
-        var params = params(config.model(), image, mediaType, text);
+        var params = params(config.model(), images, ask);
         try {
             var response = client().beta().messages().create(params);
             var stop = response.stopReason().orElse(null);
@@ -96,17 +101,14 @@ public class FoodRecognizer {
     static final List<String> FALLBACK_MODELS =
             List.of("claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5");
 
-    static StructuredMessageCreateParams<Recognition> params(String model, byte[] image, String mediaType,
-            String text) {
+    static StructuredMessageCreateParams<Recognition> params(String model, List<Image> images, String ask) {
         List<BetaContentBlockParam> content = new ArrayList<>();
-        if (image != null) {
+        for (Image image : images) {
             content.add(BetaContentBlockParam.ofImage(BetaBase64ImageSource.builder()
-                    .mediaType(BetaBase64ImageSource.MediaType.of(mediaType))
-                    .data(Base64.getEncoder().encodeToString(image))
+                    .mediaType(BetaBase64ImageSource.MediaType.of(image.mediaType()))
+                    .data(Base64.getEncoder().encodeToString(image.data()))
                     .build()));
         }
-        String ask = image == null ? "Что съедено: " + text
-                : text == null || text.isBlank() ? "Что на фото?" : "Что на фото? Пояснение: " + text;
         content.add(BetaContentBlockParam.ofText(ask));
         var b = MessageCreateParams.builder()
                 .model(model)
