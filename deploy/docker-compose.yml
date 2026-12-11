@@ -1,0 +1,94 @@
+# All You Can Eat Buddy on the psapps.eu server (85.93.8.171), behind the front door (github.com/aprochko/server):
+# the edge nginx owns 80/443 and passes nyam.psapps.eu by TLS server name to our nginx (alias nyam-tls on the docker
+# network "edge"), which terminates TLS with our own Let's Encrypt certificate. As pslink.
+#
+#   deploy/install.sh     one-time setup (token, .env, certificate, cron)
+#   deploy/autodeploy.sh  cron every 2 minutes: a new commit on main or a new image in the branch "dist" -> update
+name: nyam
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nyam
+      POSTGRES_USER: nyam
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    command: >
+      postgres -c shared_buffers=24MB -c max_connections=20 -c work_mem=4MB -c maintenance_work_mem=16MB
+      -c effective_cache_size=64MB
+    volumes:
+      - ${NYAM_DB_DIR:-./data/postgres}:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nyam -d nyam"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 128m
+    logging: &logging
+      options: {max-size: 10m, max-file: "3"}
+
+  app:
+    # loaded by autodeploy.sh from the branch "dist" (docker save | gzip, built by scripts/publish-dist.sh)
+    image: ${NYAM_IMAGE:-nyam:server}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NYAM_DB_URL: jdbc:postgresql://db:5432/nyam
+      NYAM_DB_USER: nyam
+      NYAM_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
+      NYAM_ADMIN_LOGIN: ${NYAM_ADMIN_LOGIN:-admin}
+      NYAM_ADMIN_PASSWORD: ${NYAM_ADMIN_PASSWORD:-}
+      NYAM_ADMIN_NAME: ${NYAM_ADMIN_NAME:-Админ}
+      NYAM_SECURE_COOKIE: "true"
+      NYAM_ZONE: ${NYAM_ZONE:-Europe/Berlin}
+      NYAM_MAX_HEAP: ${NYAM_MAX_HEAP:-256m}
+      TZ: ${NYAM_ZONE:-Europe/Berlin}
+    stop_grace_period: 40s
+    mem_limit: 512m
+    logging: *logging
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    environment:
+      NYAM_DOMAIN: ${NYAM_DOMAIN:-nyam.psapps.eu}
+      NGINX_ENVSUBST_FILTER: NYAM_
+    volumes:
+      - ./nginx:/etc/nginx/templates:ro
+      - ${NYAM_CERT_DIR:-./data/letsencrypt}:/etc/letsencrypt:ro
+    networks:
+      default: {}
+      edge: {aliases: [nyam-tls]}
+    mem_limit: 32m
+    logging: *logging
+
+  # pg_dump every day, kept NYAM_BACKUP_KEEP_DAYS days.
+  backup:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: nyam
+      PGDATABASE: nyam
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_TIME: ${NYAM_BACKUP_TIME:-03:40}
+      BACKUP_KEEP_DAYS: ${NYAM_BACKUP_KEEP_DAYS:-14}
+      TZ: ${NYAM_ZONE:-Europe/Berlin}
+    volumes:
+      - ./backup/backup.sh:/backup.sh:ro
+      - ${NYAM_BACKUP_DIR:-./data/backups}:/backups
+    mem_limit: 48m
+    logging: *logging
+
+networks:
+  edge:
+    external: true

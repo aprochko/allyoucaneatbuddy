@@ -1,0 +1,59 @@
+# TLS for ${NYAM_DOMAIN}; the edge (github.com/aprochko/server) passes connections with a PROXY protocol header.
+limit_req_zone $binary_remote_addr zone=nyam_auth:1m rate=10r/m;
+
+upstream nyam_app {
+    server app:8080;
+    keepalive 8;
+}
+
+server {
+    listen 443 ssl proxy_protocol;
+    http2 on;
+    server_name ${NYAM_DOMAIN};
+    server_tokens off;
+
+    set_real_ip_from 172.16.0.0/12;
+    real_ip_header proxy_protocol;
+
+    ssl_certificate     /etc/letsencrypt/live/${NYAM_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${NYAM_DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:nyam_tls:2m;
+    ssl_session_timeout 1d;
+
+    # Keep in sync with web/vite.config.ts SECURITY_HEADERS.
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy same-origin always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' blob: data:; style-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" always;
+    add_header Permissions-Policy "camera=(self), microphone=(self)" always;
+
+    # Meal photos (the app shrinks them first).
+    client_max_body_size 16m;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-Port 443;
+
+    location = /api/auth/login {
+        limit_req zone=nyam_auth burst=5 nodelay;
+        proxy_pass http://nyam_app;
+    }
+
+    # Built assets have hashes in their names: cache them for a year.
+    location /assets/ {
+        proxy_pass http://nyam_app;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    location / {
+        proxy_pass http://nyam_app;
+        proxy_read_timeout 2m;
+    }
+}

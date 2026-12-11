@@ -1,0 +1,8 @@
+node_modules/
+web/dist/
+server/build/
+server/.gradle/
+deploy/.env
+deploy/data/
+deploy/.github-token
+*.log

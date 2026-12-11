@@ -1,0 +1,162 @@
+@import "tailwindcss";
+@import "@fontsource-variable/manrope";
+
+/*
+ * Design tokens. A palette is data-theme on <html> (mint, peach, berry, ocean, lime, plum), each in a light and a
+ * dark variant (data-dark). The background is a soft gradient mesh of three blobs; cards are frosted glass over it
+ * when data-glass is set (Settings → Оформление → Liquid Glass), plain surfaces otherwise.
+ */
+@theme {
+  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-bg: var(--bg);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-protein: var(--protein);
+  --color-fat: var(--fat);
+  --color-carbs: var(--carbs);
+  --color-fiber: var(--fiber);
+  --color-danger: var(--danger);
+}
+
+:root {
+  --ink: #0f1a17;
+  --muted: #5d6b66;
+  --surface: #ffffff;
+  --line: rgb(15 26 23 / 0.08);
+  --accent-ink: #ffffff;
+  --protein: #f43f5e;
+  --fat: #f59e0b;
+  --carbs: #3b82f6;
+  --fiber: #10b981;
+  --danger: #e11d48;
+  --glass: rgb(255 255 255 / 0.55);
+  --glass-strong: rgb(255 255 255 / 0.8);
+  --glass-edge: rgb(255 255 255 / 0.75);
+  --shadow: 0 10px 40px -12px rgb(15 26 23 / 0.18);
+  color-scheme: light;
+}
+
+[data-dark] {
+  --ink: #eef4f1;
+  --muted: #9aa8a3;
+  --surface: #161c1b;
+  --line: rgb(255 255 255 / 0.08);
+  --glass: rgb(24 30 29 / 0.5);
+  --glass-strong: rgb(24 30 29 / 0.82);
+  --glass-edge: rgb(255 255 255 / 0.12);
+  --shadow: 0 10px 40px -12px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+
+[data-theme="mint"] { --bg: #eef8f2; --accent: #10b981; --b1: #a7f3d0; --b2: #bae6fd; --b3: #fef08a; }
+[data-theme="peach"] { --bg: #fff5ef; --accent: #f97316; --b1: #fed7aa; --b2: #fecdd3; --b3: #fde68a; }
+[data-theme="berry"] { --bg: #fdf2f8; --accent: #db2777; --b1: #fbcfe8; --b2: #ddd6fe; --b3: #fecaca; }
+[data-theme="ocean"] { --bg: #eff6ff; --accent: #0284c7; --b1: #bae6fd; --b2: #c7d2fe; --b3: #99f6e4; }
+[data-theme="lime"] { --bg: #f7fee7; --accent: #65a30d; --b1: #d9f99d; --b2: #fef08a; --b3: #a7f3d0; }
+[data-theme="plum"] { --bg: #f5f3ff; --accent: #7c3aed; --b1: #ddd6fe; --b2: #fbcfe8; --b3: #bfdbfe; }
+
+[data-dark][data-theme="mint"] { --bg: #08120f; --accent: #34d399; --b1: #065f46; --b2: #0c4a6e; --b3: #3f3a0a; }
+[data-dark][data-theme="peach"] { --bg: #140b07; --accent: #fb923c; --b1: #7c2d12; --b2: #881337; --b3: #713f12; }
+[data-dark][data-theme="berry"] { --bg: #13070e; --accent: #f472b6; --b1: #831843; --b2: #4c1d95; --b3: #7f1d1d; }
+[data-dark][data-theme="ocean"] { --bg: #060c16; --accent: #38bdf8; --b1: #0c4a6e; --b2: #312e81; --b3: #134e4a; }
+[data-dark][data-theme="lime"] { --bg: #0b1105; --accent: #a3e635; --b1: #365314; --b2: #713f12; --b3: #064e3b; }
+[data-dark][data-theme="plum"] { --bg: #0d0918; --accent: #a78bfa; --b1: #4c1d95; --b2: #831843; --b3: #1e3a8a; }
+
+html,
+body {
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  min-height: 100dvh;
+  font-feature-settings: "tnum" 1;
+}
+
+/* The gradient mesh behind everything: what the glass blurs. */
+.mesh {
+  position: fixed;
+  inset: -20%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 35% at 15% 10%, var(--b1), transparent 70%),
+    radial-gradient(35% 30% at 90% 25%, var(--b2), transparent 70%),
+    radial-gradient(45% 35% at 50% 95%, var(--b3), transparent 70%);
+  opacity: 0.85;
+  filter: saturate(1.1);
+}
+[data-dark] .mesh { opacity: 0.55; }
+
+/* Components below utilities in the cascade, so a utility (w-28, !p-4) can adjust them. */
+@layer components {
+.glass {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+[data-glass] .glass {
+  background: var(--glass);
+  border-color: var(--glass-edge);
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  /* The bright rim of liquid glass: light on the top edge, a faint depth at the bottom. */
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.45),
+    inset 0 -1px 0 0 rgb(0 0 0 / 0.04),
+    var(--shadow);
+}
+[data-glass] .glass-strong { background: var(--glass-strong); }
+
+.pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0.75rem); }
+.pt-safe { padding-top: max(env(safe-area-inset-top), 0.75rem); }
+
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+.field {
+  width: 100%;
+  border-radius: 1rem;
+  padding: 0.8rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  outline: none;
+}
+[data-glass] .field { background: var(--glass-strong); }
+.field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  padding: 0.8rem 1.25rem;
+  font-weight: 700;
+  background: var(--accent);
+  color: var(--accent-ink);
+  transition: transform 0.15s, opacity 0.15s;
+}
+.btn:active { transform: scale(0.97); }
+.btn:disabled { opacity: 0.5; }
+.btn-ghost { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.rise { animation: rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise { animation: none; }
+}

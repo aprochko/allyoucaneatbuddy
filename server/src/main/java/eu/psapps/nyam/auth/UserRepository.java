@@ -1,0 +1,56 @@
+package eu.psapps.nyam.auth;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class UserRepository {
+
+    public record User(UUID id, String login, String passwordHash, String displayName, Role role) {}
+
+    private static final String COLUMNS = "id, login, password_hash, display_name, role";
+
+    private final JdbcClient jdbc;
+
+    public UserRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    private static User map(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
+        return new User(rs.getObject("id", UUID.class), rs.getString("login"), rs.getString("password_hash"),
+                rs.getString("display_name"), Role.valueOf(rs.getString("role")));
+    }
+
+    public Optional<User> findByLogin(String login) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM users WHERE lower(login) = lower(?)")
+                .param(login).query(UserRepository::map).optional();
+    }
+
+    public Optional<User> findById(UUID id) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM users WHERE id = ?").param(id).query(UserRepository::map).optional();
+    }
+
+    public List<User> findAll() {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM users ORDER BY created_at").query(UserRepository::map).list();
+    }
+
+    public boolean any() {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM users)").query(Boolean.class).single();
+    }
+
+    public UUID create(String login, String passwordHash, String displayName, Role role) {
+        return jdbc.sql("INSERT INTO users (login, password_hash, display_name, role) VALUES (?, ?, ?, ?) RETURNING id")
+                .params(login, passwordHash, displayName, role.name()).query(UUID.class).single();
+    }
+
+    public void setPassword(UUID id, String passwordHash) {
+        jdbc.sql("UPDATE users SET password_hash = ? WHERE id = ?").params(passwordHash, id).update();
+    }
+
+    public void delete(UUID id) {
+        jdbc.sql("DELETE FROM users WHERE id = ?").param(id).update();
+    }
+}

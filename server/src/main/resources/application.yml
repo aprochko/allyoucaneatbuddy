@@ -1,0 +1,53 @@
+spring:
+  application:
+    name: nyam
+  datasource:
+    url: ${NYAM_DB_URL:jdbc:postgresql://localhost:5432/nyam}
+    username: ${NYAM_DB_USER:nyam}
+    password: ${NYAM_DB_PASSWORD:nyam}
+  flyway:
+    enabled: true
+    out-of-order: true
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+  threads:
+    virtual:
+      enabled: true
+  servlet:
+    multipart:
+      # Meal photos: the app shrinks them before upload, this is the hard cap.
+      max-file-size: 15MB
+      max-request-size: 16MB
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+server:
+  port: ${NYAM_PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: framework
+  compression:
+    enabled: true
+    mime-types: application/json,text/html,text/css,application/javascript,image/svg+xml
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+nyam:
+  # The family's time zone: which calendar day a meal belongs to.
+  zone: ${NYAM_ZONE:Europe/Berlin}
+  auth:
+    token-ttl: ${NYAM_TOKEN_TTL:365d}
+    secure-cookie: ${NYAM_SECURE_COOKIE:false}
+  admin:
+    login: ${NYAM_ADMIN_LOGIN:admin}
+    # Empty: no admin is created. Set it for the first start, then change the password in the app.
+    password: ${NYAM_ADMIN_PASSWORD:}
+    name: ${NYAM_ADMIN_NAME:Админ}
