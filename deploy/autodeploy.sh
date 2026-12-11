@@ -8,8 +8,14 @@
 # started again and the bad version is remembered in deploy/data/.image-bad and not tried again.
 # Migrations only add (as in pslink), so the previous image still works after a rollback.
 set -euo pipefail
-cd "$(git rev-parse --show-toplevel)"
+cd "$(dirname "$(readlink -f "$0")")/.."
 DATA=deploy/data
+# One run at a time, cron or by hand (as in pslink): a second one waits for the first.
+if [ -z "${NYAM_DEPLOY_LOCKED:-}" ]; then
+  mkdir -p "$DATA"
+  export NYAM_DEPLOY_LOCKED=1
+  exec flock -w 900 "$DATA/.autodeploy.lock" bash "$(readlink -f "$0")" "$@"
+fi
 DIST="$DATA/dist"
 STATE="$DATA/.image-version"
 BAD="$DATA/.image-bad"
