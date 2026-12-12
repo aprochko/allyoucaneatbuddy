@@ -65,3 +65,44 @@ export function addDays(iso: string, n: number): string {
   const p = (x: number) => String(x).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
+
+export type DayState = "hit" | "over" | "under" | "partial" | "empty" | "future";
+
+export interface CalendarCell {
+  date: string;
+  day: number;
+  state: DayState;
+}
+
+/** How a day went: in the kcal corridor, above or below it (full days only), a start, or nothing. */
+export function dayState(d: { date: string; logged: boolean; full: boolean; kcalHit: boolean; kcal: number; target: { kcal: number } }, today: string): DayState {
+  if (d.date > today) return "future";
+  if (!d.logged) return "empty";
+  if (!d.full) return "partial";
+  if (d.kcalHit) return "hit";
+  return d.kcal > d.target.kcal ? "over" : "under";
+}
+
+/**
+ * The days as a calendar: weeks from Monday, null where a week reaches outside the range. Days the stats don't cover
+ * inside the range count as empty.
+ */
+export function calendar<T extends Parameters<typeof dayState>[0]>(days: T[], today: string): (CalendarCell | null)[][] {
+  if (!days.length) return [];
+  const by = new Map(days.map((d) => [d.date, d]));
+  const from = days[0].date;
+  const to = days[days.length - 1].date;
+  const dow = (iso: string) => (new Date(iso + "T12:00:00").getDay() + 6) % 7;
+  const weeks: (CalendarCell | null)[][] = [];
+  let week: (CalendarCell | null)[] = Array(dow(from)).fill(null);
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const s = by.get(d);
+    week.push({ date: d, day: Number(d.slice(8)), state: s ? dayState(s, today) : d > today ? "future" : "empty" });
+    if (week.length === 7) {
+      weeks.push(week);
+      week = [];
+    }
+  }
+  if (week.length) weeks.push([...week, ...Array(7 - week.length).fill(null)]);
+  return weeks;
+}

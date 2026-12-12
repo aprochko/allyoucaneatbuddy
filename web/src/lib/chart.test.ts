@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, change, movingAverage, niceScale, weekdayOf, weekly, yOf } from "./chart";
+import { addDays, calendar, change, dayState, movingAverage, niceScale, weekdayOf, weekly, yOf } from "./chart";
 
 describe("niceScale", () => {
   it("rounds the axis up to a nice step", () => {
@@ -55,5 +55,43 @@ describe("change", () => {
 describe("movingAverage", () => {
   it("averages the last n points", () => {
     expect(movingAverage([1, 2, 3, 4], 2)).toEqual([1, 1.5, 2.5, 3.5]);
+  });
+});
+
+describe("calendar", () => {
+  const d = (date: string, o: Partial<{ logged: boolean; full: boolean; kcalHit: boolean; kcal: number }> = {}) => ({
+    date,
+    logged: true,
+    full: true,
+    kcalHit: false,
+    kcal: 2000,
+    target: { kcal: 2000 },
+    ...o,
+  });
+
+  it("tells a day's state", () => {
+    const today = "2026-12-12";
+    expect(dayState(d("2026-12-10", { kcalHit: true }), today)).toBe("hit");
+    expect(dayState(d("2026-12-10", { kcal: 2600 }), today)).toBe("over");
+    expect(dayState(d("2026-12-10", { kcal: 1400 }), today)).toBe("under");
+    expect(dayState(d("2026-12-10", { full: false }), today)).toBe("partial");
+    expect(dayState(d("2026-12-10", { logged: false, full: false }), today)).toBe("empty");
+    expect(dayState(d("2026-12-13"), today)).toBe("future");
+  });
+
+  it("lays days out in weeks from Monday", () => {
+    // 2026-12-02 is a Wednesday, 2026-12-08 a Tuesday.
+    const days = ["02", "03", "04", "05", "06", "07", "08"].map((x) => d(`2026-12-${x}`, { kcalHit: true }));
+    const weeks = calendar(days, "2026-12-12");
+    expect(weeks).toHaveLength(2);
+    expect(weeks[0].slice(0, 2)).toEqual([null, null]);
+    expect(weeks[0][2]).toEqual({ date: "2026-12-02", day: 2, state: "hit" });
+    expect(weeks[1][0]?.date).toBe("2026-12-07");
+    expect(weeks[1].slice(2)).toEqual([null, null, null, null, null]);
+  });
+
+  it("fills gaps in the stats as empty days", () => {
+    const weeks = calendar([d("2026-12-07"), d("2026-12-09")], "2026-12-12");
+    expect(weeks[0][1]).toEqual({ date: "2026-12-08", day: 8, state: "empty" });
   });
 });

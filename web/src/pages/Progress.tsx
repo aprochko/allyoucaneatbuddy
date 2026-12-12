@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useAddWeight, useMe, useProfiles, useStats, useTips } from "../api/hooks";
 import type { Profile, Stats } from "../api/types";
-import { EnergyBars, Sparkline, StackBar, WeightLine } from "../components/Charts";
+import { DayCalendar, EnergyBars, Sparkline, StackBar, WeightLine } from "../components/Charts";
 import { Icon } from "../components/Icon";
 import { ProfileChips } from "../components/ProfileChips";
 import { ReviewCard } from "../components/ReviewCard";
@@ -125,6 +125,13 @@ function Body({ profile, days }: { profile: Profile; days: number }) {
         <section className="glass rise rounded-3xl p-5">
           <h2 className="mb-3 text-[17px] font-extrabold">{t("stats.weight")}</h2>
           <WeightLine weights={s.weights} goal={s.targetWeightKg} />
+        </section>
+      )}
+
+      {days >= 30 && (
+        <section className="glass rise rounded-3xl p-5">
+          <h2 className="mb-3 text-[17px] font-extrabold">{t("stats.calendar")}</h2>
+          <DayCalendar days={s.days} today={today} onPick={(d) => navigate(d === today ? "/" : `/?day=${d}`)} />
         </section>
       )}
 

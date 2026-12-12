@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { StatDay, Weight } from "../api/types";
 import { int, num, t } from "../i18n";
-import { dayMonthOf, movingAverage, niceScale, weekdayOf, weekly, yOf } from "../lib/chart";
+import { calendar, dayMonthOf, dayState, movingAverage, niceScale, weekdayOf, weekly, yOf, type DayState } from "../lib/chart";
+
+const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 
 const H = 150;
 
@@ -174,6 +176,68 @@ export function StackBar({ parts }: { parts: { value: number; color: string; lab
       {parts.map((p) => (
         <span key={p.label} title={p.label} className="h-full first:rounded-l-full last:rounded-r-full" style={{ width: `${(p.value / sum) * 100}%`, background: p.color, transition: "width .9s cubic-bezier(.2,.8,.2,1)" }} />
       ))}
+    </div>
+  );
+}
+
+const STATE_LOOK: Record<DayState, { bg: string; ink: string }> = {
+  hit: { bg: "var(--good)", ink: "var(--surface)" },
+  over: { bg: "var(--warn)", ink: "var(--surface)" },
+  under: { bg: "color-mix(in oklab, var(--energy) 55%, transparent)", ink: "var(--ink)" },
+  partial: { bg: "var(--surface-3)", ink: "var(--ink-2)" },
+  empty: { bg: "transparent", ink: "var(--ink-3)" },
+  future: { bg: "transparent", ink: "var(--ink-3)" },
+};
+
+/** The range as a month calendar: one tinted square per day, in the corridor, above, below, started or empty. */
+export function DayCalendar({ days, today, onPick }: { days: StatDay[]; today: string; onPick?: (day: string) => void }) {
+  const weeks = calendar(days, today);
+  const counts = days.reduce<Record<string, number>>((a, d) => {
+    const s = dayState(d, today);
+    a[s] = (a[s] ?? 0) + 1;
+    return a;
+  }, {});
+  return (
+    <div>
+      <div className="grid grid-cols-7 gap-1.5 pb-1.5 text-center text-[11px] font-bold text-ink-3">
+        {WEEKDAYS.map((w) => (
+          <span key={w}>{w}</span>
+        ))}
+      </div>
+      <div className="grid grid-cols-7 gap-1.5">
+        {weeks.flat().map((c, i) => {
+          if (!c) return <span key={i} />;
+          const look = STATE_LOOK[c.state];
+          const isToday = c.date === today;
+          return (
+            <button
+              key={c.date}
+              disabled={c.state === "future" || !onPick}
+              onClick={() => onPick?.(c.date)}
+              title={`${dayMonthOf(c.date)} · ${t(`cal.${c.state}`)}`}
+              aria-label={`${dayMonthOf(c.date)}: ${t(`cal.${c.state}`)}`}
+              className="press num grid aspect-square place-items-center rounded-[10px] text-[12px] font-extrabold transition disabled:cursor-default"
+              style={{
+                background: look.bg,
+                color: look.ink,
+                boxShadow: isToday ? "0 0 0 2px var(--surface), 0 0 0 3.5px var(--accent)" : c.state === "empty" ? "inset 0 0 0 1.5px var(--line-strong)" : undefined,
+                opacity: c.state === "future" ? 0.4 : 1,
+              }}
+            >
+              {c.day}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1.5 text-[11px] font-semibold text-ink-2">
+        {(["hit", "over", "under", "partial"] as const).map((s) => (
+          <span key={s} className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-[4px]" style={{ background: STATE_LOOK[s].bg }} />
+            {t(`cal.${s}`)}
+            {counts[s] ? <span className="num text-ink-3">{counts[s]}</span> : null}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
