@@ -6,3 +6,5 @@ deploy/.env
 deploy/data/
 deploy/.github-token
 *.log
+web/public/nyam.apk
+web/public/nyam-apk.json

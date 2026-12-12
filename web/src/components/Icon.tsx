@@ -45,6 +45,7 @@ const PATHS = {
   glass: "M6 3h12l-1.5 17a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1zM6.5 9h11",
   user: "M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8M4 21c0-4 3.6-6 8-6s8 2 8 6",
   calendar: "M4 6h16v15H4zM4 10h16M8 3v4M16 3v4",
+  download: "M12 4v11M7 10l5 5l5-5M5 20h14",
   photo: "M4 5h16v14H4zM4 16l5-5l4 4l3-3l4 4M15 9.5v.5",
 } as const;
 

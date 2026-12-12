@@ -68,14 +68,15 @@ export function AddFood() {
 
   return (
     <Screen
-      title={chat ? t("chat.title") : t("add.title")}
+      title={t("add.title")}
       action={
         <div className="flex items-center gap-2">
           <button className="press grid size-9 place-items-center rounded-full bg-accent/10 text-accent" onClick={() => setScanning(true)} aria-label={t("add.barcode")} title={t("add.barcode")}>
             <Icon name="barcode" size={18} />
           </button>
           {ai?.enabled && (
-            <button className="rounded-full bg-accent/10 px-3 py-1.5 text-sm font-semibold text-accent" onClick={() => setSearch(!search)}>
+            <button className="press flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-accent/10 px-3 text-sm font-semibold text-accent" onClick={() => setSearch(!search)}>
+              <Icon name={search ? "sparkle" : "search"} size={16} />
               {search ? t("chat.backToChat") : t("chat.search")}
             </button>
           )}

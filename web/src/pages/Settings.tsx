@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api/client";
 import { Link } from "react-router";
@@ -32,6 +32,7 @@ export function Settings() {
           </span>
           <Icon name="right" size={20} className="text-ink-3" />
         </Link>
+        <AndroidCard />
         <AiModelCard />
         <AiUsageCard />
         <AssistantsCard />
@@ -185,6 +186,32 @@ function AssistantsCard() {
 
 const tokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(".", ",")} млн` : n >= 1000 ? `${Math.round(n / 1000)} тыс.` : String(n));
 const usd = (v: number) => `≈ $${v < 10 ? v.toFixed(2) : Math.round(v)}`;
+
+/** The Android app from this server (/nyam.apk, built with every release); hidden when the build has none. */
+function AndroidCard() {
+  const [apk, setApk] = useState<{ version: string; bytes: number } | null>(null);
+  useEffect(() => {
+    fetch("/nyam-apk.json", { cache: "no-store" })
+      .then((r) => (r.ok && r.headers.get("content-type")?.includes("json") ? r.json() : null))
+      .then(setApk)
+      .catch(() => setApk(null));
+  }, []);
+  if (!apk) return null;
+  return (
+    <Card className="flex items-center gap-3">
+      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-accent/10 text-accent">
+        <Icon name="download" size={22} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="font-bold">{t("android.title")}</div>
+        <div className="text-[13px] font-medium text-ink-2">{t("android.hint", { version: apk.version, mb: (apk.bytes / 1048576).toFixed(1).replace(".", ",") })}</div>
+      </div>
+      <a className="btn shrink-0 !px-4" href="/nyam.apk" download={`nyam-${apk.version}.apk`}>
+        {t("android.get")}
+      </a>
+    </Card>
+  );
+}
 
 /** For the admin: what the AI was used for and what it cost, per person; requests Claude found off topic. */
 function AiUsageCard() {

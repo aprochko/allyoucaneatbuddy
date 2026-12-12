@@ -5,7 +5,8 @@
 #   server/app/            the boot jar unpacked (java -Djarmode=tools extract): nyam.jar + lib/*.jar, web inside
 #   server/version.txt     line 1: version (0.1.<commits up to the commit>), line 2: the commit
 #   server/SHA256SUMS      sha256 of every file under app/ (sha256sum -c), checked by autodeploy before the build
-# Needs JDK 25 (JAVA_HOME), Node 24 and push rights.
+# Needs JDK 25 (JAVA_HOME), Node 24 and push rights; with the Android SDK (android/local.properties or ANDROID_HOME)
+# the Android app is built too and served as /nyam.apk.
 #   scripts/publish-dist.sh [--skip-tests] [--no-push] [commit]
 set -euo pipefail
 tests=1 push=1
@@ -26,6 +27,19 @@ work="$(mktemp -d)"
 trap 'git worktree remove --force "$work/src" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
 git worktree add -q --detach "$work/src" "$commit"
+# The Android app goes into the web app as /nyam.apk (with /nyam-apk.json), when this machine has the Android SDK.
+if [ -f "$repo/android/local.properties" ] || [ -n "${ANDROID_HOME:-}" ]; then
+  [ -f "$repo/android/local.properties" ] && cp "$repo/android/local.properties" "$work/src/android/"
+  (cd "$work/src/android" && ./gradlew -q --no-daemon :app:assembleRelease -Pnyam.version="$version" \
+    -Pnyam.versionCode="$(git rev-list --count "$commit")" 2>&1 | grep -v "^w:" || true)
+  apk="$work/src/android/app/build/outputs/apk/release/app-release.apk"
+  [ -f "$apk" ] || { echo "Android build failed" >&2; exit 1; }
+  cp "$apk" "$work/src/web/public/nyam.apk"
+  printf '{"version":"%s","versionCode":%s,"bytes":%s}\n' "$version" "$(git rev-list --count "$commit")" \
+    "$(stat -c %s "$apk")" > "$work/src/web/public/nyam-apk.json"
+else
+  echo "no Android SDK here: this build has no APK" >&2
+fi
 (cd "$work/src/web" && npm ci --no-audit --no-fund -s && npm run -s build >/dev/null)
 (cd "$work/src/server" && ./gradlew -q --no-daemon bootJar -PwithWeb -x webBuild -Pnyam.version="$version" \
   $([ "$tests" = 1 ] && echo test))
