@@ -202,3 +202,144 @@ export interface UserView {
   name: string;
   role: Role;
 }
+
+export interface StatTarget {
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  fiber: number;
+  sugarMax: number;
+  saltMax: number;
+  waterMl: number;
+}
+
+export interface StatDay {
+  date: string;
+  logged: boolean;
+  /** At least half the day's kcal logged: only these count in averages. */
+  full: boolean;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  fiber: number;
+  sugar: number;
+  salt: number;
+  waterMl: number;
+  target: StatTarget;
+  firstAt: string | null;
+  lastAt: string | null;
+  kcalAfter21: number;
+  kcalHit: boolean;
+}
+
+export interface StatAvg {
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  fiber: number;
+  sugar: number;
+  salt: number;
+  waterMl: number;
+  target: StatTarget;
+}
+
+export interface Source {
+  name: string;
+  amount: number;
+  share: number;
+}
+
+export interface MealStat {
+  key: string;
+  name: string | null;
+  days: number;
+  avgKcal: number;
+  avgProtein: number;
+  avgFiber: number;
+  avgSugar: number;
+  share: number;
+  avgTime: string | null;
+}
+
+export interface Weight {
+  date: string;
+  kg: number;
+}
+
+export interface Stats {
+  from: string;
+  to: string;
+  days: StatDay[];
+  loggedDays: number;
+  fullDays: number;
+  avg: StatAvg;
+  hit: { kcal: number; protein: number; fiber: number; sugarOver: number; saltOver: number };
+  streak: { current: number; best: number; today: boolean };
+  meals: MealStat[];
+  top: { kcal: Source[]; sugar: Source[]; fiber: Source[]; protein: Source[] };
+  weightHidden: boolean;
+  weights: Weight[];
+  targetWeightKg: number | null;
+  goal: Goal;
+  prev: StatAvg | null;
+  prevFullDays: number;
+}
+
+export type TipVariant = "self" | "teen" | "parent" | "habits";
+
+export interface Tip {
+  key: string;
+  scope: "DAY" | "WEEK";
+  tone: "POSITIVE" | "NUDGE" | "CARE";
+  priority: number;
+  variant: TipVariant;
+  params: Record<string, string | number>;
+}
+
+export interface WaterView {
+  day: string;
+  ml: number;
+  targetMl: number;
+}
+
+export interface FamilyMember {
+  profileId: string;
+  name: string;
+  color: string | null;
+  age: number;
+  self: boolean;
+  teenView: TeenView;
+  kcal: number;
+  targetKcal: number;
+  protein: number;
+  targetProtein: number;
+  fiber: number;
+  targetFiber: number;
+  waterMl: number;
+  targetWaterMl: number;
+  lastAt: string | null;
+  logged: boolean;
+  streak: number;
+  weekFullDays: number;
+  weekKcalHit: number;
+  topTip: Tip | null;
+}
+
+export interface Frequent {
+  foodId: string;
+  name: string;
+  grams: number;
+  kcal: number;
+  count: number;
+  lastOn: string;
+}
+
+export interface LastMeal {
+  day: string;
+  meal: string;
+  kcal: number;
+  names: string[];
+}

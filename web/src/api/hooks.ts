@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
-import type { DayView, Food, GoalInput, GoalPeriod, ItemInput, Me, MealSlot, MealType, Profile, ProfileInput, Recognition, Targets } from "./types";
+import type { DayView, FamilyMember, Food, Frequent, GoalInput, GoalPeriod, ItemInput, LastMeal, Me, MealSlot, MealType, Profile, ProfileInput, Recognition, Stats, Targets, Tip, WaterView, Weight } from "./types";
 
 export function useMe() {
   return useQuery({
@@ -53,7 +53,7 @@ export function useAddMeal(profileId: string | undefined) {
       api<DayView>(`/api/profiles/${profileId}/meals`, { body }),
     onSuccess: (view) => {
       qc.setQueryData(["day", profileId, view.day], view);
-      qc.invalidateQueries({ queryKey: ["goals", profileId] });
+      for (const key of ["stats", "tips", "family", "goals", "lastMeal", "frequent"]) qc.invalidateQueries({ queryKey: [key] });
     },
   });
 }
@@ -80,10 +80,7 @@ export function useSaveMealSlots(profileId: string) {
 /** Changes to a logged entry: grams of an item, an item removed, the entry moved to another meal. */
 export function useEditEntry() {
   const qc = useQueryClient();
-  const done = () => {
-    qc.invalidateQueries({ queryKey: ["day"] });
-    qc.invalidateQueries({ queryKey: ["goals"] });
-  };
+  const done = () => invalidateDayData(qc);
   return {
     grams: useMutation({
       mutationFn: ({ entryId, itemId, grams }: { entryId: string; itemId: string; grams: number }) =>
@@ -107,7 +104,7 @@ export function useDeleteMeal() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (entryId: string) => api<void>(`/api/meals/${entryId}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["day"] }),
+    onSuccess: () => invalidateDayData(qc),
   });
 }
 
@@ -191,5 +188,102 @@ export function useDeleteProfile() {
   return useMutation({
     mutationFn: (id: string) => api<void>(`/api/profiles/${id}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["profiles"] }),
+  });
+}
+
+export function useStats(profileId: string | undefined, days: number, to?: string) {
+  return useQuery({
+    queryKey: ["stats", profileId, days, to ?? ""],
+    queryFn: () => api<Stats>(`/api/profiles/${profileId}/stats?days=${days}${to ? `&to=${to}` : ""}`),
+    enabled: !!profileId,
+    placeholderData: (prev) => (prev && prev.days.length === days ? prev : undefined),
+  });
+}
+
+export function useTips(profileId: string | undefined, day: string) {
+  return useQuery({
+    queryKey: ["tips", profileId, day],
+    queryFn: () => api<Tip[]>(`/api/profiles/${profileId}/tips?day=${day}`),
+    enabled: !!profileId,
+  });
+}
+
+export function useFamilyOverview(day: string) {
+  return useQuery({ queryKey: ["family", day], queryFn: () => api<FamilyMember[]>(`/api/family/overview?day=${day}`) });
+}
+
+/** Anything that changes the numbers of a day refreshes the statistics built on it. */
+export function invalidateDayData(qc: ReturnType<typeof useQueryClient>) {
+  for (const key of ["day", "stats", "tips", "family", "goals", "water", "lastMeal", "frequent"]) {
+    qc.invalidateQueries({ queryKey: [key] });
+  }
+}
+
+export function useWater(profileId: string | undefined, day: string) {
+  const qc = useQueryClient();
+  const key = ["water", profileId, day];
+  const query = useQuery({
+    queryKey: key,
+    queryFn: () => api<WaterView>(`/api/profiles/${profileId}/water/${day}`),
+    enabled: !!profileId,
+  });
+  const done = (v: WaterView) => {
+    qc.setQueryData(key, v);
+    qc.invalidateQueries({ queryKey: ["stats", profileId] });
+    qc.invalidateQueries({ queryKey: ["family"] });
+  };
+  const add = useMutation({
+    mutationFn: (ml: number) => api<WaterView>(`/api/profiles/${profileId}/water`, { body: { day, ml } }),
+    onSuccess: done,
+  });
+  const remove = useMutation({
+    mutationFn: () => api<WaterView>(`/api/profiles/${profileId}/water/${day}`, { method: "DELETE" }),
+    onSuccess: done,
+  });
+  return { query, add, remove };
+}
+
+export function useWeights(profileId: string | undefined) {
+  return useQuery({
+    queryKey: ["weights", profileId],
+    queryFn: () => api<Weight[]>(`/api/profiles/${profileId}/weights?days=365`),
+    enabled: !!profileId,
+  });
+}
+
+export function useAddWeight(profileId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { date: string; weightKg: number }) => api<Weight[]>(`/api/profiles/${profileId}/weights`, { body }),
+    onSuccess: (list) => {
+      qc.setQueryData(["weights", profileId], list);
+      for (const key of ["stats", "tips", "profiles", "targets", "day", "goals"]) qc.invalidateQueries({ queryKey: [key] });
+    },
+  });
+}
+
+export function useFrequent(profileId: string | undefined, meal: string | undefined) {
+  return useQuery({
+    queryKey: ["frequent", profileId, meal ?? ""],
+    queryFn: () => api<Frequent[]>(`/api/profiles/${profileId}/frequent?limit=12${meal ? `&meal=${encodeURIComponent(meal)}` : ""}`),
+    enabled: !!profileId,
+  });
+}
+
+export function useLastMeal(profileId: string | undefined, meal: string, before: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["lastMeal", profileId, meal, before],
+    queryFn: async () => (await api<LastMeal | undefined>(`/api/profiles/${profileId}/last-meal?meal=${encodeURIComponent(meal)}&before=${before}`)) ?? null,
+    enabled: !!profileId && enabled,
+    staleTime: 60_000,
+  });
+}
+
+export function useRepeatMeal(profileId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { fromDay: string; meal: string; toDay: string; toMeal?: string }) =>
+      api<{ entryIds: string[] }>(`/api/profiles/${profileId}/repeat`, { body }),
+    onSuccess: () => invalidateDayData(qc),
   });
 }

@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
-import { useAddMeal, useAiStatus, useFoodSearch, useMe, useMealSlots, useProfiles } from "../api/hooks";
+import { useAddMeal, useAiStatus, useDeleteMeal, useFoodSearch, useFrequent, useMe, useMealSlots, useProfiles } from "../api/hooks";
+import { toast } from "../components/Toast";
 import type { Food } from "../api/types";
 import { Icon } from "../components/Icon";
 import { MealChat } from "../components/MealChat";
@@ -10,7 +11,7 @@ import { MealChips } from "../components/MealChips";
 import { ProfileChips } from "../components/ProfileChips";
 import { Card, Screen } from "../components/Screen";
 import { int, isoDay, num, t } from "../i18n";
-import { guessMeal } from "../lib/meals";
+import { guessMeal, mealName } from "../lib/meals";
 import type { MessageKey } from "../i18n/ru";
 import { useSelectedProfile } from "../lib/selected";
 
@@ -50,6 +51,8 @@ export function AddFood() {
           <ProfileChips profiles={editable} current={profile} onSelect={select} />
         </div>
       )}
+
+      {profile && profile.editable && !picked && !creating && <FrequentChips profileId={profile.id} day={day} meal={meal} />}
 
       {chat && profile ? (
         <MealChat key={profile.id} profileId={profile.id} day={day} meal={meal} />
@@ -244,5 +247,46 @@ function NewFood({ initialName, onCancel, onCreated }: { initialName: string; on
         </button>
       </form>
     </Card>
+  );
+}
+
+/** "The usual": the foods most often logged in this meal, one tap logs the last portion again. */
+function FrequentChips({ profileId, day, meal: given }: { profileId: string; day: string; meal?: string }) {
+  const { data: slots } = useMealSlots(profileId);
+  const meal = given ?? (slots ? guessMeal(slots) : undefined);
+  const { data: list } = useFrequent(profileId, meal);
+  const add = useAddMeal(profileId);
+  const del = useDeleteMeal();
+  if (!meal || !list || list.length === 0) return null;
+  const slot = slots?.find((s) => s.key === meal);
+  return (
+    <section className="mb-4">
+      <h2 className="mb-2 px-1 text-[13px] font-bold uppercase tracking-wider text-ink-2">{t("add.frequent", { meal: mealName(slot, meal) })}</h2>
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+        {list.map((f) => (
+          <button
+            key={f.foodId}
+            disabled={add.isPending}
+            onClick={() =>
+              add.mutate(
+                { day, meal, items: [{ foodId: f.foodId, grams: f.grams }] },
+                {
+                  onSuccess: (view) => {
+                    const mine = view.entries.filter((e) => e.meal === meal).sort((a, b) => (a.eatenAt < b.eatenAt ? 1 : -1))[0];
+                    toast(t("add.added", { name: f.name }), mine ? { label: t("today.undo"), run: () => del.mutate(mine.id) } : undefined);
+                  },
+                },
+              )
+            }
+            className="glass press flex shrink-0 flex-col items-start rounded-2xl px-3.5 py-2 text-left"
+          >
+            <span className="max-w-[11rem] truncate text-sm font-bold">{f.name}</span>
+            <span className="num text-xs font-semibold text-ink-2">
+              {num(f.grams)} {t("n.g")} · {int(f.kcal)} {t("n.kcal")}
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }

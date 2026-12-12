@@ -12,9 +12,11 @@ export function Screen({
   back,
   onBack,
   wide,
+  subtitle,
   children,
 }: {
   wide?: boolean;
+  subtitle?: ReactNode;
   title?: ReactNode;
   action?: ReactNode;
   back?: string;
@@ -31,13 +33,16 @@ export function Screen({
     </button>
   ) : null;
   return (
-    <main className={`mx-auto px-4 pb-32 pt-safe ${wide ? "max-w-xl lg:max-w-6xl" : "max-w-xl"}`}>
+    <main className={`mx-auto px-4 pb-[calc(112px+env(safe-area-inset-bottom))] pt-safe lg:pb-12 lg:pt-8 ${wide ? "max-w-xl lg:max-w-6xl" : "max-w-xl lg:max-w-3xl"}`}>
       {(title || action || backButton) && (
-        <header className="mb-4 mt-2 flex items-center justify-between gap-3">
-          <h1 className="flex min-w-0 items-center gap-1 text-3xl font-extrabold tracking-tight">
-            {backButton}
-            <span className="min-w-0 truncate">{title}</span>
-          </h1>
+        <header className="mb-4 mt-2 flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            {subtitle && <div className="text-[13px] font-semibold leading-[18px] text-ink-2 first-letter:uppercase">{subtitle}</div>}
+            <h1 className="flex min-w-0 items-center gap-1 text-[32px] font-extrabold leading-[38px] tracking-tight">
+              {backButton}
+              <span className="min-w-0 truncate">{title}</span>
+            </h1>
+          </div>
           {action}
         </header>
       )}
@@ -47,5 +52,5 @@ export function Screen({
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`glass rise rounded-[28px] p-5 ${className}`}>{children}</section>;
+  return <section className={`glass rise rounded-3xl p-5 ${className}`}>{children}</section>;
 }

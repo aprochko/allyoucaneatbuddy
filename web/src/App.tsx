@@ -1,6 +1,8 @@
 import { Navigate, Route, Routes } from "react-router";
 import { useMe } from "./api/hooks";
-import { TabBar } from "./components/TabBar";
+import { SideNav, TabBar } from "./components/TabBar";
+import { Toaster } from "./components/Toast";
+import { Progress } from "./pages/Progress";
 import { AddFood } from "./pages/AddFood";
 import { Family, Member, NewMember } from "./pages/Family";
 import { Login } from "./pages/Login";
@@ -19,16 +21,21 @@ export function App() {
         <Welcome />
       ) : (
         <>
+          <SideNav />
+          <div className="lg:pl-60">
           <Routes>
             <Route path="/" element={<Today />} />
             <Route path="/add" element={<AddFood />} />
             <Route path="/family" element={<Family />} />
             <Route path="/family/new" element={<NewMember />} />
             <Route path="/family/:id" element={<Member />} />
+            <Route path="/progress" element={<Progress />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </div>
           <TabBar />
+          <Toaster />
         </>
       )}
     </>

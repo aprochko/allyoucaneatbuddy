@@ -27,3 +27,16 @@ export function guessMeal(slots: MealSlot[], now = new Date()): string | undefin
   const before = timed.filter((s) => s.m <= minutes);
   return (before.length ? before[before.length - 1] : timed[timed.length - 1]).key;
 }
+
+/** The icon and tone of a meal (docs/design.md 2.7): by its key, or by words in its own name. */
+export function mealLook(slot: MealSlot | undefined): { icon: import("../components/Icon").IconName; color: string } {
+  const name = (slot?.name ?? "").toLowerCase();
+  const key = slot?.key ?? "";
+  if (/школ|сад|работ/.test(name)) return { icon: "backpack", color: "#2D7BE0" };
+  if (/полдник|фрукт/.test(name)) return { icon: "apple", color: "#3FA34D" };
+  if (key === "BREAKFAST" || /завтрак/.test(name)) return { icon: "sunrise", color: "#E8890C" };
+  if (key === "LUNCH" || /обед/.test(name)) return { icon: "sun", color: "#F0700F" };
+  if (key === "DINNER" || /ужин/.test(name)) return { icon: "moon", color: "#5B5BD6" };
+  if (key === "SNACK" || /перекус/.test(name)) return { icon: "cookie", color: "#D6409F" };
+  return { icon: "utensils", color: "var(--ink-2)" };
+}

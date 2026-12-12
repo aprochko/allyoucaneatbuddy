@@ -2,69 +2,74 @@
 @import "@fontsource-variable/manrope";
 
 /*
- * Design tokens. A palette is data-theme on <html> (mint, peach, berry, ocean, lime, plum), each in a light and a
- * dark variant (data-dark). The background is a soft gradient mesh of three blobs; cards are frosted glass over it
- * when data-glass is set (Settings → Оформление → Liquid Glass), plain surfaces otherwise.
+ * Design tokens (docs/design.md 2, 4.1). Three layers: neutrals (background, surfaces, ink), one accent per palette
+ * (data-theme: mint, peach, berry, ocean, lime, plum) for interactive things only, and fixed data colors (energy,
+ * protein, fat, carbs, fiber) that never follow the palette, so charts read the same everywhere. Cards are solid;
+ * glass is for floating things only (tab bar, composer, sheets, toasts), and only when data-glass is set.
  */
 @theme {
   --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
   --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
   --color-ink: var(--ink);
-  --color-muted: var(--muted);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-muted: var(--ink-2);
+  --color-line: var(--line);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
-  --color-surface: var(--surface);
-  --color-line: var(--line);
+  --color-energy: var(--energy);
   --color-protein: var(--protein);
   --color-fat: var(--fat);
   --color-carbs: var(--carbs);
   --color-fiber: var(--fiber);
-  --color-danger: var(--danger);
+  --color-sugar: var(--sugar);
+  --color-water: var(--water);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-danger: var(--bad);
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
 }
 
 :root {
-  --ink: #0f1a17;
-  --muted: #5d6b66;
-  --surface: #ffffff;
-  --line: rgb(15 26 23 / 0.08);
-  --accent-ink: #ffffff;
-  --protein: #f43f5e;
-  --fat: #f59e0b;
-  --carbs: #3b82f6;
-  --fiber: #10b981;
-  --danger: #e11d48;
-  --glass: rgb(255 255 255 / 0.55);
-  --glass-strong: rgb(255 255 255 / 0.8);
-  --glass-edge: rgb(255 255 255 / 0.75);
-  --shadow: 0 10px 40px -12px rgb(15 26 23 / 0.18);
+  --bg: #F3F5F2; --surface: #FFFFFF; --surface-2: #F1F4F0; --surface-3: #E6EAE5;
+  --ink: #0D1411; --ink-2: #55615B; --ink-3: #8A948F;
+  --line: rgb(13 20 17 / .08); --line-strong: rgb(13 20 17 / .14); --scrim: rgb(5 10 8 / .32);
+  --accent-ink: #FFFFFF;
+  --energy: #FF6A3D; --energy-2: #FF3D71; --protein: #7B61FF; --fat: #FFB020; --fat-ink: #B86E00;
+  --carbs: #2D9CFF; --fiber: #5DB83C; --sugar: #F25CA2; --water: #2BB5E8;
+  --good: #1F9D55; --warn: #E8890C; --bad: #E5484D;
+  --accent-soft: color-mix(in oklab, var(--accent) 12%, transparent);
+  --glass: color-mix(in oklab, var(--surface) 72%, transparent);
+  --shadow-card: 0 1px 2px rgb(16 24 20 / .04), 0 6px 20px -8px rgb(16 24 20 / .10);
+  --shadow-float: 0 10px 30px -10px rgb(16 24 20 / .25), 0 2px 6px rgb(16 24 20 / .06);
+  --shadow-sheet: 0 -8px 40px -12px rgb(16 24 20 / .25);
+  --card-edge: var(--line);
   color-scheme: light;
 }
 
 [data-dark] {
-  --ink: #eef4f1;
-  --muted: #9aa8a3;
-  --surface: #161c1b;
-  --line: rgb(255 255 255 / 0.08);
-  --glass: rgb(24 30 29 / 0.5);
-  --glass-strong: rgb(24 30 29 / 0.82);
-  --glass-edge: rgb(255 255 255 / 0.12);
-  --shadow: 0 10px 40px -12px rgb(0 0 0 / 0.6);
+  --bg: #0A0C0B; --surface: #151917; --surface-2: #1D221F; --surface-3: #272D29;
+  --ink: #F1F5F2; --ink-2: #A3AEA8; --ink-3: #6B7570;
+  --line: rgb(255 255 255 / .08); --line-strong: rgb(255 255 255 / .14); --scrim: rgb(0 0 0 / .55);
+  --energy: #FF7A50; --energy-2: #FF5C8A; --protein: #9B87FF; --fat: #FFC043; --fat-ink: #FFC043;
+  --carbs: #4DAEFF; --fiber: #7ED35A; --sugar: #FF7DB8; --water: #4CC9F0;
+  --good: #3DD68C; --warn: #FFB547; --bad: #FF6369;
+  --accent-soft: color-mix(in oklab, var(--accent) 18%, transparent);
+  --shadow-card: none; --card-edge: rgb(255 255 255 / .06);
+  --shadow-float: 0 10px 30px -10px rgb(0 0 0 / .7);
+  --shadow-sheet: 0 -8px 40px -12px rgb(0 0 0 / .7);
   color-scheme: dark;
 }
 
-[data-theme="mint"] { --bg: #eef8f2; --accent: #10b981; --b1: #a7f3d0; --b2: #bae6fd; --b3: #fef08a; }
-[data-theme="peach"] { --bg: #fff5ef; --accent: #f97316; --b1: #fed7aa; --b2: #fecdd3; --b3: #fde68a; }
-[data-theme="berry"] { --bg: #fdf2f8; --accent: #db2777; --b1: #fbcfe8; --b2: #ddd6fe; --b3: #fecaca; }
-[data-theme="ocean"] { --bg: #eff6ff; --accent: #0284c7; --b1: #bae6fd; --b2: #c7d2fe; --b3: #99f6e4; }
-[data-theme="lime"] { --bg: #f7fee7; --accent: #65a30d; --b1: #d9f99d; --b2: #fef08a; --b3: #a7f3d0; }
-[data-theme="plum"] { --bg: #f5f3ff; --accent: #7c3aed; --b1: #ddd6fe; --b2: #fbcfe8; --b3: #bfdbfe; }
-
-[data-dark][data-theme="mint"] { --bg: #08120f; --accent: #34d399; --b1: #065f46; --b2: #0c4a6e; --b3: #3f3a0a; }
-[data-dark][data-theme="peach"] { --bg: #140b07; --accent: #fb923c; --b1: #7c2d12; --b2: #881337; --b3: #713f12; }
-[data-dark][data-theme="berry"] { --bg: #13070e; --accent: #f472b6; --b1: #831843; --b2: #4c1d95; --b3: #7f1d1d; }
-[data-dark][data-theme="ocean"] { --bg: #060c16; --accent: #38bdf8; --b1: #0c4a6e; --b2: #312e81; --b3: #134e4a; }
-[data-dark][data-theme="lime"] { --bg: #0b1105; --accent: #a3e635; --b1: #365314; --b2: #713f12; --b3: #064e3b; }
-[data-dark][data-theme="plum"] { --bg: #0d0918; --accent: #a78bfa; --b1: #4c1d95; --b2: #831843; --b3: #1e3a8a; }
+[data-theme="mint"]  { --accent: #0F9F6E; } [data-dark][data-theme="mint"]  { --accent: #34D399; --accent-ink: #04120C; }
+[data-theme="peach"] { --accent: #E8620C; } [data-dark][data-theme="peach"] { --accent: #FB923C; --accent-ink: #1A0A02; }
+[data-theme="berry"] { --accent: #D0236F; } [data-dark][data-theme="berry"] { --accent: #F472B6; --accent-ink: #1A0510; }
+[data-theme="ocean"] { --accent: #0277B8; } [data-dark][data-theme="ocean"] { --accent: #38BDF8; --accent-ink: #02121C; }
+[data-theme="lime"]  { --accent: #4D8A0B; } [data-dark][data-theme="lime"]  { --accent: #A3E635; --accent-ink: #0B1405; }
+[data-theme="plum"]  { --accent: #6D3AE0; } [data-dark][data-theme="plum"]  { --accent: #A78BFA; --accent-ink: #0E0820; }
 
 html,
 body {
@@ -78,40 +83,44 @@ body {
   font-feature-settings: "tnum" 1;
 }
 
-/* The gradient mesh behind everything: what the glass blurs. */
+/* A soft glow of the accent and energy at the top of the page only. */
 .mesh {
-  position: fixed;
-  inset: -20%;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 420px;
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(40% 35% at 15% 10%, var(--b1), transparent 70%),
-    radial-gradient(35% 30% at 90% 25%, var(--b2), transparent 70%),
-    radial-gradient(45% 35% at 50% 95%, var(--b3), transparent 70%);
-  opacity: 0.85;
-  filter: saturate(1.1);
+    radial-gradient(60% 70% at 20% 0%, color-mix(in oklab, var(--accent) 22%, transparent), transparent 70%),
+    radial-gradient(50% 60% at 95% 10%, color-mix(in oklab, var(--energy) 14%, transparent), transparent 70%);
 }
-[data-dark] .mesh { opacity: 0.55; }
+[data-dark] .mesh { opacity: .6; }
+
+.num { font-variant-numeric: tabular-nums; }
 
 /* Components below utilities in the cascade, so a utility (w-28, !p-4) can adjust them. */
 @layer components {
 .glass {
   background: var(--surface);
+  border: 1px solid var(--card-edge);
+  box-shadow: var(--shadow-card);
+}
+/* Floating layers: frosted when Liquid Glass is on, solid otherwise. */
+.float {
+  background: var(--surface);
   border: 1px solid var(--line);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-float);
 }
-[data-glass] .glass {
+[data-glass] .float {
   background: var(--glass);
-  border-color: var(--glass-edge);
-  backdrop-filter: blur(24px) saturate(1.6);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  /* The bright rim of liquid glass: light on the top edge, a faint depth at the bottom. */
-  box-shadow:
-    inset 0 1px 0 0 rgb(255 255 255 / 0.45),
-    inset 0 -1px 0 0 rgb(0 0 0 / 0.04),
-    var(--shadow);
+  backdrop-filter: blur(20px) saturate(1.8);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
 }
-[data-glass] .glass-strong { background: var(--glass-strong); }
+[data-glass]:not([data-dark]) .float {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .5), var(--shadow-float);
+}
+.press { transition: transform 120ms var(--ease-out); }
+.press:active { transform: scale(.97); }
 
 .pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0.75rem); }
 .pt-safe { padding-top: max(env(safe-area-inset-top), 0.75rem); }
@@ -126,12 +135,11 @@ textarea {
   width: 100%;
   border-radius: 1rem;
   padding: 0.8rem 1rem;
-  background: var(--surface);
+  background: var(--surface-2);
   border: 1px solid var(--line);
   color: var(--ink);
   outline: none;
 }
-[data-glass] .field { background: var(--glass-strong); }
 .field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
 
 .btn {
@@ -148,8 +156,23 @@ textarea {
 }
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: 0.5; }
-.btn-ghost { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.btn-ghost { background: var(--accent-soft); color: var(--accent); }
 }
+
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 50%, var(--surface-2) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+@keyframes grow { from { transform: scaleY(0); } }
+.grow { transform-origin: bottom; animation: grow 0.9s var(--ease-out) both; }
+
+@keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes fade-in { from { opacity: 0; } }
+.sheet { animation: sheet-in 0.38s var(--ease-out) both; }
+.fade { animation: fade-in 0.25s ease both; }
 
 @keyframes rise {
   from { opacity: 0; transform: translateY(12px) scale(0.98); }
@@ -158,5 +181,5 @@ textarea {
 .rise { animation: rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .rise { animation: none; }
+  .rise, .grow, .sheet, .skeleton { animation: none; }
 }

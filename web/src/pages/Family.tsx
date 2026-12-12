@@ -1,13 +1,15 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ApiError } from "../api/client";
-import { useDeleteProfile, useGoals, useMe, useProfiles, useRemoveAccess, useSaveGoal, useSaveProfile, useSetAccess, useTargets } from "../api/hooks";
+import { useDeleteProfile, useFamilyOverview, useGoals, useMe, useProfiles, useRemoveAccess, useSaveGoal, useSaveProfile, useSetAccess, useTargets } from "../api/hooks";
 import { FOCUSES, type Focus, type Goal, type GoalInput, type GoalPeriod, type Pace, type Profile, type ProfileInput, type Sex, type TeenView } from "../api/types";
 import { Icon } from "../components/Icon";
 import { MealsEditor } from "../components/MealsEditor";
 import { Avatar } from "../components/ProfileChips";
+import { MiniRing } from "../components/Rings";
+import { tipLook, tipText } from "../lib/tips";
 import { Card, Screen } from "../components/Screen";
-import { int, num, t } from "../i18n";
+import { int, isoDay, num, t } from "../i18n";
 import type { MessageKey } from "../i18n/ru";
 
 const PALS = [1.4, 1.5, 1.6, 1.8, 2.0];
@@ -23,13 +25,15 @@ export function Family() {
       title={t("family.title")}
       action={
         parent && (
-          <Link to="/family/new" className="btn btn-ghost !px-4 !py-2">
-            <Icon name="plus" size={18} /> {t("family.add")}
+          <Link to="/family/new" className="press mb-1 grid size-10 place-items-center rounded-full text-accent" style={{ background: "var(--accent-soft)" }} aria-label={t("family.add")} title={t("family.add")}>
+            <Icon name="plus" size={22} />
           </Link>
         )
       }
     >
-      <p className="mb-4 text-sm text-muted">{t("family.lead")}</p>
+      <Overview />
+      <h2 className="mb-2 mt-6 px-1 text-[13px] font-bold uppercase tracking-wider text-ink-2">{t("family.title")}</h2>
+      <p className="mb-3 px-1 text-sm text-muted">{t("family.lead")}</p>
       <div className="space-y-3">
         {(profiles ?? []).map((p) => (
           <MemberCard key={p.id} profile={p} />
@@ -611,4 +615,70 @@ export function ageOf(birthDate: string) {
 
 function dateLabel(iso: string) {
   return new Date(iso + "T12:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** Everyone's today at a glance; a tap opens that person's diary. No ranking, the family's own order. */
+function Overview() {
+  const today = isoDay(new Date());
+  const { data } = useFamilyOverview(today);
+  const { data: profiles } = useProfiles();
+  const navigate = useNavigate();
+  if (!data) return <div className="skeleton h-48 rounded-3xl" />;
+  const open = (id: string) => {
+    try {
+      localStorage.setItem("nyam.profile", id);
+    } catch {
+      /* private mode */
+    }
+    navigate("/");
+  };
+  return (
+    <section>
+      <h2 className="mb-2 px-1 text-[13px] font-bold uppercase tracking-wider text-ink-2">{t("family.today")}</h2>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        {data.map((m) => {
+          const p = profiles?.find((x) => x.id === m.profileId);
+          const hide = m.self && m.age < 18 && m.teenView !== "FULL";
+          const pct = m.targetKcal ? Math.round((m.kcal / m.targetKcal) * 100) : 0;
+          return (
+            <button key={m.profileId} onClick={() => open(m.profileId)} className="glass press rise flex flex-col rounded-3xl p-4 text-left">
+              <div className="flex w-full items-center gap-2">
+                {p ? <Avatar profile={p} size={28} /> : null}
+                <span className="min-w-0 flex-1 truncate text-[15px] font-extrabold">{m.name}</span>
+                {m.streak > 1 && (
+                  <span className="flex items-center gap-0.5 text-xs font-extrabold" style={{ color: "var(--energy)" }}>
+                    <Icon name="flame" size={14} />
+                    {m.streak}
+                  </span>
+                )}
+              </div>
+              <div className="my-3 flex items-center gap-3">
+                <MiniRing value={m.kcal} target={m.targetKcal} color="var(--energy)" size={56} stroke={7}>
+                  {!hide && <span className="num text-[13px] font-extrabold">{pct}%</span>}
+                </MiniRing>
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <Bar value={m.protein} target={m.targetProtein} color="var(--protein)" label={t("n.protein1")} />
+                  <Bar value={m.fiber} target={m.targetFiber} color="var(--fiber)" label="К" />
+                  <Bar value={m.waterMl} target={m.targetWaterMl} color="var(--water)" label="В" />
+                </div>
+              </div>
+              <div className="text-xs font-semibold text-ink-2">{m.logged ? (m.lastAt ? t("family.last", { time: m.lastAt }) : t("family.week", { k: m.weekFullDays })) : t("family.nothing")}</div>
+              {m.topTip && tipText(m.topTip) && <div className="mt-1 line-clamp-2 text-xs font-semibold" style={{ color: tipLook(m.topTip).color }}>{tipText(m.topTip)!.title}</div>}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Bar({ value, target, color, label }: { value: number; target: number; color: string; label: string }) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <span className="w-3 text-[10px] font-extrabold text-ink-3">{label}</span>
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ background: `color-mix(in oklab, ${color} 16%, transparent)` }}>
+        <div className="h-full rounded-full" style={{ width: `${Math.min(100, (value / (target || 1)) * 100)}%`, background: color }} />
+      </div>
+    </div>
+  );
 }
