@@ -57,6 +57,9 @@ public class McpController {
             String body, HttpServletRequest request) throws InterruptedException {
         Optional<AuthUser> user = tokens.authenticate(token != null ? token : bearer(request));
         if (user.isEmpty()) {
+            // Never the token itself: whether one came, and how (path or header).
+            log.info("MCP 401: {} token, {}", token != null ? "path" : request.getHeader("Authorization") != null
+                    ? "header" : "no", request.getHeader("User-Agent"));
             Thread.sleep(1000); // slows down guessing
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "нужен токен ассистента"));
         }
@@ -100,6 +103,7 @@ public class McpController {
         String method = String.valueOf(message.get("method"));
         Map<String, Object> params = message.get("params") instanceof Map<?, ?> p ? (Map<String, Object>) p
                 : Map.of();
+        log.info("MCP {}{} by {}", method, "tools/call".equals(method) ? " " + params.get("name") : "", user.login());
         Object result;
         switch (method) {
             case "initialize" -> {
@@ -164,6 +168,7 @@ public class McpController {
             }
             return out;
         } catch (McpTools.ToolError e) {
+            log.info("MCP tool {} refused: {}", tool.name(), e.getMessage());
             return Map.of("content", List.of(Map.of("type", "text", "text", e.getMessage())), "isError", true);
         } catch (RuntimeException e) {
             log.warn("MCP tool {} failed", tool.name(), e);
