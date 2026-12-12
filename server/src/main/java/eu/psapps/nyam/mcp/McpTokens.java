@@ -29,6 +29,10 @@ public class McpTokens {
 
     public record Token(UUID id, String label, Instant createdAt, Instant lastUsedAt) {}
 
+    /** For admins: a token with whose it is. */
+    public record OwnedToken(UUID id, String label, Instant createdAt, Instant lastUsedAt, UUID userId,
+            String userName) {}
+
     private final JdbcClient jdbc;
     private final SecureRandom random = new SecureRandom();
 
@@ -54,6 +58,22 @@ public class McpTokens {
                         rs.getTimestamp("created_at").toInstant(),
                         rs.getTimestamp("last_used_at") == null ? null : rs.getTimestamp("last_used_at").toInstant()))
                 .list();
+    }
+
+    /** Everyone's tokens, for admins. */
+    public List<OwnedToken> listAll() {
+        return jdbc.sql("SELECT t.id, t.label, t.created_at, t.last_used_at, t.user_id, u.display_name "
+                        + "FROM mcp_tokens t JOIN users u ON u.id = t.user_id ORDER BY u.display_name, t.created_at DESC")
+                .query((rs, i) -> new OwnedToken(rs.getObject("id", UUID.class), rs.getString("label"),
+                        rs.getTimestamp("created_at").toInstant(),
+                        rs.getTimestamp("last_used_at") == null ? null : rs.getTimestamp("last_used_at").toInstant(),
+                        rs.getObject("user_id", UUID.class), rs.getString("display_name")))
+                .list();
+    }
+
+    /** Admins revoke anyone's token. */
+    public boolean revokeAny(UUID id) {
+        return jdbc.sql("DELETE FROM mcp_tokens WHERE id = ?").param(id).update() > 0;
     }
 
     public boolean revoke(UUID userId, UUID id) {

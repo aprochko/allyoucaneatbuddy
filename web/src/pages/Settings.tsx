@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api/client";
 import { Link } from "react-router";
-import { useAiSettings, useAiStatus, useAiUsage, useIssueMcpToken, useMcpTokens, useMe, useRevokeMcpToken, useSetAiModel } from "../api/hooks";
+import { useAiSettings, useAiStatus, useAdminIssueMcpToken, useAdminMcpTokens, useAdminRevokeMcpToken, useAdminUsers, useAiUsage, useIssueMcpToken, useMcpTokens, useMe, useRevokeMcpToken, useSetAiModel, type McpToken } from "../api/hooks";
 import { Icon } from "../components/Icon";
 import { Card, Screen } from "../components/Screen";
 import { t } from "../i18n";
@@ -120,14 +120,26 @@ const MODEL_NAMES: Record<string, string> = {
 /** For admins: which Claude model recognizes food, reviews weeks and answers in the chat. */
 /** Tokens for assistants (ps:link, Claude): the address with the token is shown once, when made. */
 function AssistantsCard() {
-  const { data: list } = useMcpTokens();
-  const issue = useIssueMcpToken();
-  const revoke = useRevokeMcpToken();
+  const { data: me } = useMe();
+  const admin = me?.role === "ADMIN";
+  const own = useMcpTokens();
+  const all = useAdminMcpTokens(admin);
+  const { data: people } = useAdminUsers(admin);
+  const list: (McpToken & { userName?: string })[] | undefined = admin ? all.data : own.data;
+  const issueOwn = useIssueMcpToken();
+  const issueFor = useAdminIssueMcpToken();
+  const revokeOwn = useRevokeMcpToken();
+  const revokeAny = useAdminRevokeMcpToken();
+  const issue = admin ? issueFor : issueOwn;
+  const revoke = admin ? revokeAny : revokeOwn;
+  const [who, setWho] = useState("");
+  const forId = who || me?.id || "";
   const [label, setLabel] = useState("");
   const [made, setMade] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const make = async () => {
-    const r = await issue.mutateAsync(label.trim() || t("mcp.defaultLabel"));
+    const name = label.trim() || t("mcp.defaultLabel");
+    const r = admin ? await issueFor.mutateAsync({ userId: forId, label: name }) : await issueOwn.mutateAsync(name);
     setMade(`${location.origin}${r.path}`);
     setCopied(false);
     setLabel("");
@@ -136,7 +148,7 @@ function AssistantsCard() {
     <Card className="space-y-3">
       <div>
         <h2 className="text-lg font-bold">{t("mcp.title")}</h2>
-        <p className="text-[13px] font-medium text-ink-2">{t("mcp.hint")}</p>
+        <p className="text-[13px] font-medium text-ink-2">{t(admin ? "mcp.adminHint" : "mcp.hint")}</p>
       </div>
       {made && (
         <div className="space-y-2 rounded-2xl bg-accent/10 p-3">
@@ -158,7 +170,10 @@ function AssistantsCard() {
           {list!.map((k) => (
             <li key={k.id} className="flex items-center justify-between gap-3 py-2.5">
               <span className="min-w-0">
-                <span className="block truncate font-semibold">{k.label}</span>
+                <span className="block truncate font-semibold">
+                  {k.label}
+                  {admin && k.userName && <span className="font-medium text-ink-2"> · {k.userName}</span>}
+                </span>
                 <span className="block text-xs text-ink-3">
                   {k.lastUsedAt ? t("mcp.used", { when: new Date(k.lastUsedAt).toLocaleString("ru", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) }) : t("mcp.unused")}
                 </span>
@@ -173,6 +188,15 @@ function AssistantsCard() {
             </li>
           ))}
         </ul>
+      )}
+      {admin && (people ?? []).length > 1 && (
+        <select className="field w-full" aria-label={t("mcp.forWhom")} value={forId} onChange={(e) => setWho(e.target.value)}>
+          {people!.map((u) => (
+            <option key={u.id} value={u.id}>
+              {t("mcp.forWhomOption", { name: u.name })}
+            </option>
+          ))}
+        </select>
       )}
       <div className="flex gap-2">
         <input className="field flex-1" placeholder={t("mcp.labelHint")} value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} />

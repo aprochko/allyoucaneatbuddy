@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
-import type { AskMessage, AskReply, DayView, Dish, DishInput, Favorite, FamilyMember, Food, Frequent, GoalInput, GoalPeriod, ItemInput, LastMeal, Me, MealSlot, MealType, Profile, ProfileInput, Recognition, Stats, Targets, Tip, WaterView, Weight, WeekReview } from "./types";
+import type { AskMessage, AskReply, DayView, Dish, DishInput, Favorite, FamilyMember, Food, Frequent, GoalInput, GoalPeriod, ItemInput, LastMeal, Me, MealSlot, MealType, Profile, ProfileInput, Recognition, Stats, Targets, Tip, WaterView, UserView, Weight, WeekReview } from "./types";
 
 export function useMe() {
   return useQuery({
@@ -420,6 +420,37 @@ export function useIssueMcpToken() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (label: string) => api<{ token: string; path: string }>("/api/mcp-tokens", { method: "POST", body: { label } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["mcp-tokens"] }),
+  });
+}
+
+export interface OwnedMcpToken extends McpToken {
+  userId: string;
+  userName: string;
+}
+
+/** Admins: everyone's assistant tokens and the people to make one for. */
+export function useAdminMcpTokens(enabled: boolean) {
+  return useQuery({ queryKey: ["mcp-tokens", "all"], enabled, queryFn: () => api<OwnedMcpToken[]>("/api/admin/mcp-tokens") });
+}
+
+export function useAdminUsers(enabled: boolean) {
+  return useQuery({ queryKey: ["admin-users"], enabled, queryFn: () => api<UserView[]>("/api/admin/users") });
+}
+
+export function useAdminIssueMcpToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { userId: string; label: string }) =>
+      api<{ token: string; path: string }>("/api/admin/mcp-tokens", { method: "POST", body: v }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["mcp-tokens"] }),
+  });
+}
+
+export function useAdminRevokeMcpToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/api/admin/mcp-tokens/${id}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["mcp-tokens"] }),
   });
 }
