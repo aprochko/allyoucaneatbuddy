@@ -54,4 +54,4 @@ nyam:
   ai:
     # Anthropic API key (console.anthropic.com); empty: photo and text recognition are off.
     api-key: ${NYAM_ANTHROPIC_API_KEY:}
-    model: ${NYAM_AI_MODEL:claude-opus-5-5}
+    model: ${NYAM_AI_MODEL:claude-sonnet-5-5}
