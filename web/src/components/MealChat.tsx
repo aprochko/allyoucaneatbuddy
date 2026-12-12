@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { ApiError } from "../api/client";
+import type { MessageKey } from "../i18n/ru";
 import { useAddMeal, useMealSlots, useRecognize } from "../api/hooks";
 import type { RecognizedItem } from "../api/types";
 import { int, num, t } from "../i18n";
@@ -22,7 +24,10 @@ interface Row extends RecognizedItem {
   key: number;
 }
 
-type Message = { from: "me"; text?: string; photo?: string } | { from: "ai"; text: string; error?: boolean };
+type Message = { from: "me"; text?: string; photos?: string[] } | { from: "ai"; text: string; error?: boolean };
+
+/** Photos in one conversation (as the server allows). */
+const MAX_PHOTOS = 6;
 
 const per = (r: Row) => r.food ?? r.estimate;
 const scaled = (r: Row) => {
@@ -43,7 +48,10 @@ export function MealChat({
   onSaved,
   onMealChange,
   compact,
+  autoCamera,
 }: {
+  /** Open the camera at once (the «Фото» button of an empty day). */
+  autoCamera?: boolean;
   profileId: string;
   day: string;
   meal?: string;
@@ -56,10 +64,17 @@ export function MealChat({
   const add = useAddMeal(profileId);
   const { data: slots } = useMealSlots(profileId);
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  // Messages written while Claude is still answering wait here and go together as soon as it is done.
+  const queue = useRef<{ text?: string; photos: Blob[] }[]>([]);
+  const busy = useRef(false);
+  // The conversation as the next request needs it, without waiting for a rerender.
+  const conv = useRef<{ history: string[]; photoIds: string[]; rows: Row[] | null }>({ history: [], photoIds: [], rows: null });
   const endRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
-  const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
+  const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([]);
+  const [waiting, setWaiting] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [history, setHistory] = useState<string[]>([]);
   const [photoIds, setPhotoIds] = useState<string[]>([]);
@@ -69,6 +84,13 @@ export function MealChat({
   const chosenMeal = meal ?? (slots ? guessMeal(slots) : undefined);
 
   useEffect(() => setMeal(initialMeal), [initialMeal]);
+  useEffect(() => {
+    conv.current.rows = rows;
+  }, [rows]);
+  useEffect(() => {
+    // Right after the tap that brought us here the browser still lets a page open the camera.
+    if (autoCamera) cameraRef.current?.click();
+  }, [autoCamera]);
   // the field grows with what is typed, up to its max height
   useEffect(() => {
     const el = textRef.current;
@@ -78,7 +100,7 @@ export function MealChat({
   }, [text]);
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages.length, rows, recognize.isPending]);
+  }, [messages.length, rows, waiting]);
 
   function reset() {
     setMessages([]);
@@ -86,42 +108,69 @@ export function MealChat({
     setPhotoIds([]);
     setRows(null);
     setText("");
-    setPhoto(null);
+    setPhotos([]);
     setSaved(false);
+    queue.current = [];
+    conv.current = { history: [], photoIds: [], rows: null };
   }
 
-  async function send(e?: FormEvent) {
+  function send(e?: FormEvent) {
     e?.preventDefault();
     const message = text.trim();
-    if ((!message && !photo) || recognize.isPending) return;
+    if (!message && photos.length === 0) return;
     setSaved(false);
-    setMessages((m) => [...m, { from: "me", text: message || undefined, photo: photo?.url }]);
-    const sending = photo;
+    setMessages((m) => [...m, { from: "me", text: message || undefined, photos: photos.map((p) => p.url) }]);
+    queue.current.push({ text: message || undefined, photos: photos.map((p) => p.blob) });
     setText("");
-    setPhoto(null);
+    setPhotos([]);
+    if (!busy.current) void flush();
+  }
+
+  /** Sends what is queued, all of it at once, until nothing is left. */
+  async function flush() {
+    busy.current = true;
+    setWaiting(true);
     try {
-      const r = await recognize.mutateAsync({
-        photo: sending?.blob,
-        text: message || undefined,
-        photoIds,
-        history,
-        items: rows?.map((x) => ({ name: x.name, grams: x.grams })),
-      });
-      setPhotoIds(r.photoIds);
-      if (message) setHistory((h) => [...h, message]);
-      setRows(r.items.map((i, key) => ({ ...i, key: Date.now() + key })));
-      setMessages((m) => [...m, { from: "ai", text: r.comment ?? (r.items.length ? t("chat.done") : t("ai.nothing")) }]);
-    } catch {
-      setMessages((m) => [...m, { from: "ai", text: t("chat.failed"), error: true }]);
+      while (queue.current.length) {
+        const batch = queue.current.splice(0);
+        const message = batch.map((b) => b.text).filter(Boolean).join("\n") || undefined;
+        const c = conv.current;
+        try {
+          const r = await recognize.mutateAsync({
+            photos: batch.flatMap((b) => b.photos),
+            text: message,
+            photoIds: c.photoIds,
+            history: c.history,
+            items: c.rows?.map((x) => ({ name: x.name, grams: x.grams })),
+          });
+          const next = r.items.map((i, key) => ({ ...i, key: Date.now() + key }));
+          conv.current = { photoIds: r.photoIds, history: message ? [...c.history, message] : c.history, rows: next };
+          setPhotoIds(r.photoIds);
+          setHistory(conv.current.history);
+          setRows(next);
+          setMessages((m) => [...m, { from: "ai", text: r.comment ?? (r.items.length ? t("chat.done") : t("ai.nothing")) }]);
+        } catch (err) {
+          const key = `error.${err instanceof ApiError ? err.code : ""}` as MessageKey;
+          const known = err instanceof ApiError && t(key) !== key;
+          setMessages((m) => [...m, { from: "ai", text: known ? t(key) : t("chat.failed"), error: true }]);
+        }
+      }
+    } finally {
+      busy.current = false;
+      setWaiting(false);
     }
   }
 
-  async function onFile(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+  async function onFiles(e: ChangeEvent<HTMLInputElement>) {
+    const files = [...(e.target.files ?? [])];
     e.target.value = "";
-    if (!file) return;
-    const blob = await shrink(file);
-    setPhoto({ blob, url: URL.createObjectURL(blob) });
+    const room = MAX_PHOTOS - photoIds.length - photos.length - queue.current.reduce((n, q) => n + q.photos.length, 0);
+    if (files.length > room) setMessages((m) => [...m, { from: "ai", text: t("error.too_many_photos"), error: true }]);
+    const added = await Promise.all(files.slice(0, Math.max(0, room)).map(async (f) => {
+      const blob = await shrink(f);
+      return { blob, url: URL.createObjectURL(blob) };
+    }));
+    setPhotos((p) => [...p, ...added]);
   }
 
   async function save() {
@@ -163,7 +212,14 @@ export function MealChat({
         {messages.map((m, i) =>
           m.from === "me" ? (
             <div key={i} className="ml-10 flex flex-col items-end gap-1.5">
-              {m.photo && <img src={m.photo} alt="" className="max-h-56 rounded-3xl rounded-br-lg object-cover shadow-sm" />}
+              {m.photos?.length === 1 && <img src={m.photos[0]} alt="" className="max-h-56 rounded-3xl rounded-br-lg object-cover shadow-sm" />}
+              {(m.photos?.length ?? 0) > 1 && (
+                <div className="flex flex-wrap justify-end gap-1.5">
+                  {m.photos!.map((url) => (
+                    <img key={url} src={url} alt="" className="size-28 rounded-2xl object-cover shadow-sm" />
+                  ))}
+                </div>
+              )}
               {m.text && <div className="rounded-3xl rounded-br-lg bg-accent px-4 py-2.5 text-accent-ink">{m.text}</div>}
             </div>
           ) : (
@@ -172,7 +228,7 @@ export function MealChat({
             </div>
           ),
         )}
-        {recognize.isPending && (
+        {waiting && (
           <div className="mr-10 flex w-fit gap-1 rounded-3xl rounded-bl-lg bg-surface px-4 py-3.5 shadow-sm" aria-label={t("ai.working")}>
             {[0, 1, 2].map((d) => (
               <span key={d} className="size-2 animate-bounce rounded-full bg-muted" style={{ animationDelay: `${d * 120}ms` }} />
@@ -246,18 +302,26 @@ export function MealChat({
       </div>
 
       <form onSubmit={send} className={`${compact ? "mt-3" : "sticky bottom-[calc(88px+env(safe-area-inset-bottom))] mt-4 lg:bottom-6"} glass rounded-[28px] p-2`}>
-        {photo && (
-          <div className="relative mb-2 ml-1 w-fit">
-            <img src={photo.url} alt="" className="h-20 rounded-2xl object-cover" />
-            <button type="button" onClick={() => setPhoto(null)} className="absolute -right-2 -top-2 rounded-full bg-ink p-0.5 text-surface" aria-label="×">
-              <Icon name="close" size={14} />
-            </button>
+        {photos.length > 0 && (
+          <div className="mb-2 ml-1 flex flex-wrap gap-2">
+            {photos.map((p) => (
+              <div key={p.url} className="relative">
+                <img src={p.url} alt="" className="h-20 rounded-2xl object-cover" />
+                <button type="button" onClick={() => setPhotos((all) => all.filter((x) => x !== p))} className="absolute -right-2 -top-2 rounded-full bg-ink p-0.5 text-surface" aria-label="×">
+                  <Icon name="close" size={14} />
+                </button>
+              </div>
+            ))}
           </div>
         )}
-        <div className="flex items-end gap-2">
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFile} />
-          <button type="button" onClick={() => fileRef.current?.click()} className="shrink-0 rounded-full bg-accent/10 p-3 text-accent" aria-label={t("ai.photo")}>
+        <div className="flex items-end gap-1.5">
+          <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onFiles} />
+          <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={onFiles} />
+          <button type="button" onClick={() => cameraRef.current?.click()} className="shrink-0 rounded-full bg-accent/10 p-3 text-accent" aria-label={t("ai.camera")} title={t("ai.camera")}>
             <Icon name="camera" size={20} />
+          </button>
+          <button type="button" onClick={() => fileRef.current?.click()} className="shrink-0 rounded-full bg-accent/10 p-3 text-accent" aria-label={t("ai.gallery")} title={t("ai.gallery")}>
+            <Icon name="photo" size={20} />
           </button>
           <textarea
             ref={textRef}
@@ -274,7 +338,7 @@ export function MealChat({
               }
             }}
           />
-          <button type="submit" disabled={(!text.trim() && !photo) || recognize.isPending} className="shrink-0 rounded-full bg-accent p-3 text-accent-ink disabled:opacity-40" aria-label={t("chat.send")}>
+          <button type="submit" disabled={!text.trim() && photos.length === 0} className="shrink-0 rounded-full bg-accent p-3 text-accent-ink disabled:opacity-40" aria-label={t("chat.send")}>
             <Icon name="send" size={20} />
           </button>
         </div>

@@ -63,7 +63,7 @@ public class Assistant {
         var b = MessageCreateParams.builder()
                 .model(model)
                 .maxTokens(4000L)
-                .system(RULES + "\n\n" + context)
+                .system(RULES + eu.psapps.nyam.ai.Scope.RULES + "\n\n" + context)
                 .outputConfig(StructuredOutputConfig.<Answer>builder()
                         .format(Answer.class)
                         .effort(BetaOutputConfig.Effort.LOW)

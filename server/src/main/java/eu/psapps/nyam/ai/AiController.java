@@ -32,7 +32,7 @@ public class AiController {
     static final double MATCH = 0.55;
 
     private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/png", "image/webp", "image/gif");
-    private static final int MAX_PHOTOS = 4;
+    private static final int MAX_PHOTOS = 6;
     private static final int MAX_TEXT = 1000;
 
     /** A recognized item: the estimate always, {@code food} when a database food matches the name. */
@@ -54,7 +54,11 @@ public class AiController {
     private final PhotoRepository photos;
     private final JsonMapper json;
 
-    public AiController(FoodRecognizer recognizer, FoodRepository foods, PhotoRepository photos, JsonMapper json) {
+    private final AiQuota quota;
+
+    public AiController(FoodRecognizer recognizer, FoodRepository foods, PhotoRepository photos, JsonMapper json,
+            AiQuota quota) {
+        this.quota = quota;
         this.recognizer = recognizer;
         this.foods = foods;
         this.photos = photos;
@@ -67,12 +71,12 @@ public class AiController {
     }
 
     /**
-     * @param photo a new photo with this message; @param photoIds the earlier photos of the conversation;
+     * @param photo new photos with this message (several when the person attached or queued more than one); @param photoIds the earlier photos of the conversation;
      * @param text this message; @param history the person's earlier messages; @param items the list now (JSON)
      */
     @PostMapping("/api/ai/recognize")
     public RecognitionView recognize(@AuthenticationPrincipal AuthUser user,
-            @RequestParam(required = false) MultipartFile photo,
+            @RequestParam(required = false) List<MultipartFile> photo,
             @RequestParam(required = false) List<UUID> photoIds,
             @RequestParam(required = false) String text,
             @RequestParam(required = false) List<String> history,
@@ -94,28 +98,35 @@ public class AiController {
             images.add(new FoodRecognizer.Image(p.data(), p.mediaType()));
             ids.add(id);
         }
-        boolean newPhoto = photo != null && !photo.isEmpty();
-        if (newPhoto) {
-            String type = photo.getContentType();
+        List<MultipartFile> fresh = photo == null ? List.of() : photo.stream().filter(f -> !f.isEmpty()).toList();
+        for (MultipartFile f : fresh) {
+            String type = f.getContentType();
             if (type == null || !IMAGE_TYPES.contains(type)) {
                 throw ApiException.bad("unsupported_image");
             }
-            byte[] data = photo.getBytes();
-            images.add(new FoodRecognizer.Image(data, type));
-            ids.add(photos.insert(user.id(), type, data));
         }
-        if (images.size() > MAX_PHOTOS) {
+        if (images.size() + fresh.size() > MAX_PHOTOS) {
             throw ApiException.bad("too_many_photos");
         }
-        if (message == null && !newPhoto) {
+        if (message == null && fresh.isEmpty()) {
             throw ApiException.bad("nothing_to_recognize");
+        }
+        quota.take(user.id());
+        for (MultipartFile f : fresh) {
+            byte[] data = f.getBytes();
+            images.add(new FoodRecognizer.Image(data, f.getContentType()));
+            ids.add(photos.insert(user.id(), f.getContentType(), data));
         }
         List<Current> current = items == null || items.isBlank() ? List.of() : json.readValue(items, CURRENT);
         if (current.size() > 50) {
             throw ApiException.bad("too_many_items");
         }
 
-        Recognition r = recognizer.recognize(images, ask(!images.isEmpty(), earlier, message, newPhoto, current));
+        Recognition r = recognizer.recognize(images, ask(!images.isEmpty(), earlier, message, fresh.size(), current));
+        if (r.offTopic()) {
+            quota.offTopic(user.id(), "recognize");
+            return new RecognitionView(List.of(), blankToDefault(r.comment()), ids);
+        }
         List<ItemView> found = (r.items() == null ? List.<Recognition.Item>of() : r.items()).stream()
                 .filter(i -> i.name() != null && !i.name().isBlank() && i.grams() > 0)
                 .map(i -> new ItemView(i.name().strip(), Math.round(i.grams()), clamp(i.confidence()),
@@ -133,7 +144,8 @@ public class AiController {
 
     /** Reads a label for the new-food form; nothing is stored (the person checks the values and saves the food). */
     @PostMapping("/api/ai/label")
-    public LabelView label(@RequestParam MultipartFile photo) throws IOException {
+    public LabelView label(@AuthenticationPrincipal AuthUser user, @RequestParam MultipartFile photo)
+            throws IOException {
         if (!recognizer.enabled()) {
             throw new ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "ai_disabled");
         }
@@ -141,6 +153,7 @@ public class AiController {
         if (photo.isEmpty() || type == null || !IMAGE_TYPES.contains(type)) {
             throw ApiException.bad("unsupported_image");
         }
+        quota.take(user.id());
         Label l = recognizer.readLabel(new FoodRecognizer.Image(photo.getBytes(), type));
         return view(l);
     }
@@ -162,20 +175,24 @@ public class AiController {
     }
 
     /** The question for Claude: the first message as is; later ones as a correction of the current list. */
-    static String ask(boolean photos, List<String> earlier, String message, boolean newPhoto, List<Current> current) {
+    static String ask(boolean photos, List<String> earlier, String message, int newPhotos, List<Current> current) {
+        boolean newPhoto = newPhotos > 0;
         if (current.isEmpty() && earlier.isEmpty()) {
             if (!photos) {
                 return "Что съедено: " + message;
             }
-            return message == null ? "Что на фото?" : "Что на фото? Пояснение: " + message;
+            String what = newPhotos > 1 ? "Что на фото (" + newPhotos + " фото одной еды или нескольких блюд)?"
+                    : "Что на фото?";
+            return message == null ? what : what + " Пояснение: " + message;
         }
         var b = new StringBuilder("Сообщения человека по порядку:\n");
         int n = 1;
         for (String h : earlier) {
             b.append(n++).append(". ").append(h).append('\n');
         }
-        b.append(n).append(". ").append(message != null ? message : "(новое фото)").append(newPhoto && message != null
-                ? " (и новое фото)" : "").append('\n');
+        String photosNote = newPhotos > 1 ? "новые фото: " + newPhotos : "новое фото";
+        b.append(n).append(". ").append(message != null ? message : "(" + photosNote + ")")
+                .append(newPhoto && message != null ? " (и " + photosNote + ")" : "").append('\n');
         b.append("\nСписок сейчас (граммы человек мог поправить сам):\n");
         if (current.isEmpty()) {
             b.append("(пусто)\n");
@@ -185,6 +202,10 @@ public class AiController {
         }
         b.append("\nПоследнее сообщение уточняет или дополняет этот список. Верни полный обновлённый список.");
         return b.toString();
+    }
+
+    private static String blankToDefault(String s) {
+        return s == null || s.isBlank() ? "Я помогаю только с питанием и дневником еды." : s.strip();
     }
 
     private static double clamp(double v) {

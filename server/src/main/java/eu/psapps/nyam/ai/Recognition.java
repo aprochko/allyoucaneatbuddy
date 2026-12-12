@@ -9,7 +9,10 @@ public record Recognition(
         List<Item> items,
         @JsonPropertyDescription("One short sentence in Russian about what is uncertain and worth checking (hidden oil, "
                 + "sauce, a drink, the portion), or an empty string.")
-        String comment) {
+        String comment,
+        @JsonPropertyDescription("True when the request is not about food or eating at all (see Scope); then items "
+                + "is empty and the comment politely declines.")
+        boolean offTopic) {
 
     public record Item(
             @JsonPropertyDescription("Russian name, short and generic as in a food composition table, with the cooking "

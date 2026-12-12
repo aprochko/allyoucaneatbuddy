@@ -133,9 +133,9 @@ class Api(context: Context, val server: String) {
         },
     ) { auth() }).body()
 
-    /** One turn of the recognition chat: a new photo and/or words, with what was said and recognized before. */
+    /** One turn of the recognition chat: new photos and/or words, with what was said and recognized before. */
     suspend fun recognize(
-        photo: ByteArray?,
+        photos: List<ByteArray>,
         text: String?,
         photoIds: List<String>,
         history: List<String>,
@@ -143,10 +143,10 @@ class Api(context: Context, val server: String) {
     ): Recognition = check(http.submitFormWithBinaryData(
         url = "$server/api/ai/recognize",
         formData = formData {
-            photo?.let {
+            photos.forEachIndexed { i, it ->
                 append("photo", it, Headers.build {
                     append(HttpHeaders.ContentType, "image/jpeg")
-                    append(HttpHeaders.ContentDisposition, "filename=\"meal.jpg\"")
+                    append(HttpHeaders.ContentDisposition, "filename=\"meal-${i + 1}.jpg\"")
                 })
             }
             text?.let { append("text", it) }

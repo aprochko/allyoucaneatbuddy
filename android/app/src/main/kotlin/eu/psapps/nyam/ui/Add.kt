@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,7 +82,10 @@ fun guessMeal(slots: List<MealSlot>, now: LocalTime = LocalTime.now()): String? 
         ?: slots.firstOrNull()?.key
 }
 
-private class Msg(val mine: Boolean, val text: String?, val photo: ByteArray? = null, val error: Boolean = false)
+private class Msg(val mine: Boolean, val text: String?, val photos: List<ByteArray> = emptyList(), val error: Boolean = false)
+
+/** Photos in one conversation, as the server allows. */
+private const val MAX_PHOTOS = 6
 
 private class Row(val item: RecognizedItem, grams: Double) {
     var grams by mutableStateOf(grams)
@@ -256,39 +260,55 @@ private fun ChatPane(state: AppState, mealName: String, onSave: (List<Row>, Stri
     var photoIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var rows by remember { mutableStateOf<List<Row>?>(null) }
     var text by remember { mutableStateOf("") }
-    var photo by remember { mutableStateOf<ByteArray?>(null) }
+    val photos = remember { mutableStateListOf<ByteArray>() }
     var busy by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
+    // Messages written while Claude is still answering: they go together as soon as it is done.
+    val queue = remember { ArrayList<Pair<String?, List<ByteArray>>>() }
+    var queuedPhotos by remember { mutableStateOf(0) }
     var saving by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
 
     val cameraUri by lazy { Photos.cameraUri(context) }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) photo = Photos.shrink(context, cameraUri)
+        if (ok) Photos.shrink(context, cameraUri)?.let { photos.add(it) }
     }
-    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        if (uri != null) photo = Photos.shrink(context, uri)
+    val room = MAX_PHOTOS - photoIds.size - photos.size - queuedPhotos
+    val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { uris: List<Uri> ->
+        if (uris.size > room) messages += Msg(false, "Не больше $MAX_PHOTOS фото в одной записи", error = true)
+        uris.take(room.coerceAtLeast(0)).forEach { u -> Photos.shrink(context, u)?.let { photos.add(it) } }
     }
 
-    fun send() {
-        val message = text.trim().ifBlank { null }
-        if ((message == null && photo == null) || busy) return
-        val sending = photo
-        messages += Msg(true, message, sending)
-        text = ""
-        photo = null
+    /** Sends what is queued, all of it at once, until nothing is left. */
+    suspend fun flush() {
         busy = true
-        scope.launch {
+        while (queue.isNotEmpty()) {
+            val batch = queue.toList()
+            queue.clear()
+            queuedPhotos = 0
+            val message = batch.mapNotNull { it.first }.joinToString("\n").ifBlank { null }
             runCatching {
-                state.api.recognize(sending, message, photoIds, history.toList(), rows?.map { it.item.name to it.grams })
+                state.api.recognize(batch.flatMap { it.second }, message, photoIds, history.toList(),
+                    rows?.map { it.item.name to it.grams })
             }.onSuccess { r ->
                 photoIds = r.photoIds
                 if (message != null) history += message
                 rows = r.items.map { Row(it, it.grams) }
                 messages += Msg(false, r.comment ?: if (r.items.isEmpty()) "Не нашёл еды — опиши словами?" else "Вот что получилось. Поправь граммы или напиши, что не так.")
             }.onFailure { messages += Msg(false, errorText(it), error = true) }
-            busy = false
         }
+        busy = false
+    }
+
+    fun send() {
+        val message = text.trim().ifBlank { null }
+        if (message == null && photos.isEmpty()) return
+        val sending = photos.toList()
+        messages += Msg(true, message, sending)
+        queue += message to sending
+        queuedPhotos += sending.size
+        text = ""
+        photos.clear()
+        if (!busy) scope.launch { flush() }
     }
 
     LaunchedEffect(messages.size, rows, busy) {
@@ -338,36 +358,40 @@ private fun ChatPane(state: AppState, mealName: String, onSave: (List<Row>, Stri
             }
         }
         Column(Modifier.navigationBarsPadding().padding(12.dp)) {
-            photo?.let { bytes ->
-                val bmp = remember(bytes) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap() }
-                Box(Modifier.padding(bottom = 8.dp)) {
-                    Image(bmp, null, Modifier.size(80.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
-                    Box(Modifier.align(Alignment.TopEnd).size(24.dp).clip(CircleShape).background(c.ink)
-                        .clickable { photo = null }, contentAlignment = Alignment.Center) { Ic("close", c.surface, size = 14.dp) }
+            if (photos.isNotEmpty()) {
+                Row(Modifier.padding(bottom = 8.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    photos.toList().forEach { bytes ->
+                        val bmp = remember(bytes) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap() }
+                        Box {
+                            Image(bmp, null, Modifier.size(80.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                            Box(Modifier.align(Alignment.TopEnd).size(24.dp).clip(CircleShape).background(c.ink)
+                                .clickable { photos.remove(bytes) }, contentAlignment = Alignment.Center) {
+                                Ic("close", c.surface, size = 14.dp)
+                            }
+                        }
+                    }
                 }
             }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.surface).padding(6.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                Box {
-                    Box(Modifier.size(48.dp).clip(CircleShape).background(c.accentSoft).clickable { menu = true },
-                        contentAlignment = Alignment.Center) { Ic("camera", c.accent, description = "Фото") }
-                    DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem({ Text("Сфотографировать") }, onClick = { menu = false; takePhoto.launch(cameraUri) },
-                            leadingIcon = { Ic("camera", c.ink) })
-                        DropdownMenuItem({ Text("Из галереи") }, onClick = {
-                            menu = false
-                            pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }, leadingIcon = { Ic("photo", c.ink) })
-                    }
-                }
+                Box(Modifier.size(48.dp).clip(CircleShape).background(c.accentSoft)
+                    .clickable(enabled = room > 0) { takePhoto.launch(cameraUri) },
+                    contentAlignment = Alignment.Center) { Ic("camera", c.accent, description = "Снять на камеру") }
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.size(48.dp).clip(CircleShape).background(c.accentSoft)
+                    .clickable(enabled = room > 0) {
+                        pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    contentAlignment = Alignment.Center) { Ic("photo", c.accent, description = "Фото из галереи") }
                 Spacer(Modifier.width(6.dp))
                 OutlinedTextField(text, { text = it.take(1000) }, Modifier.weight(1f).heightIn(min = 48.dp, max = 140.dp),
                     placeholder = { Text(if (rows == null) "Например: борщ и хлеб" else "Уточнить…", color = c.ink3) },
                     shape = RoundedCornerShape(24.dp), colors = fieldColors())
                 Spacer(Modifier.width(6.dp))
-                val canSend = (text.isNotBlank() || photo != null) && !busy
+                val canSend = text.isNotBlank() || photos.isNotEmpty()
                 Box(Modifier.size(48.dp).clip(CircleShape).background(if (canSend) c.accent else c.accent.copy(alpha = 0.4f))
                     .clickable(enabled = canSend) { send() }, contentAlignment = Alignment.Center) {
                     Ic("send", c.accentInk, description = "Отправить")
@@ -383,9 +407,18 @@ private fun Bubble(m: Msg) {
     Box(Modifier.fillMaxWidth(), contentAlignment = if (m.mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start,
             modifier = Modifier.padding(start = if (m.mine) 48.dp else 0.dp, end = if (m.mine) 0.dp else 48.dp)) {
-            m.photo?.let { bytes ->
+            if (m.photos.size == 1) {
+                val bytes = m.photos[0]
                 val bmp = remember(bytes) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap() }
                 Image(bmp, null, Modifier.heightIn(max = 220.dp).clip(RoundedCornerShape(20.dp)), contentScale = ContentScale.Fit)
+                Spacer(Modifier.height(6.dp))
+            } else if (m.photos.size > 1) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    m.photos.forEach { bytes ->
+                        val bmp = remember(bytes) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap() }
+                        Image(bmp, null, Modifier.size(110.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
             }
             if (m.text != null) {

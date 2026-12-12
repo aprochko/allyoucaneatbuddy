@@ -54,7 +54,11 @@ public class AssistantController {
     private final StatsService stats;
     private final Assistant assistant;
 
-    public AssistantController(ProfileAccess access, DiaryController diary, StatsService stats, Assistant assistant) {
+    private final eu.psapps.nyam.ai.AiQuota quota;
+
+    public AssistantController(ProfileAccess access, DiaryController diary, StatsService stats, Assistant assistant,
+            eu.psapps.nyam.ai.AiQuota quota) {
+        this.quota = quota;
         this.access = access;
         this.diary = diary;
         this.stats = stats;
@@ -67,6 +71,7 @@ public class AssistantController {
         if (!in.messages().getLast().fromPerson()) {
             throw ApiException.bad("assistant_last_turn");
         }
+        quota.take(user.id());
         boolean canEdit = user.isAdmin() || user.id().equals(p.userId());
         var day = diary.day(id, in.day());
         var refs = refs(day.entries());
@@ -75,6 +80,10 @@ public class AssistantController {
         String context = context(p, in.day(), day, refs, week, audience, canEdit, stats.zone());
         var turns = in.messages().stream().map(m -> new Assistant.Turn(m.fromPerson(), m.text())).toList();
         Answer a = assistant.answer(context, turns);
+        if (a.offTopic()) {
+            quota.offTopic(user.id(), "assistant");
+            return new Reply(a.reply(), List.of());
+        }
         return new Reply(a.reply(), canEdit ? proposals(a.changes(), refs, day.meals()) : List.of());
     }
 

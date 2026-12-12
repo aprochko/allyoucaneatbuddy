@@ -10,7 +10,10 @@ public record Answer(
         String reply,
         @JsonPropertyDescription("Changes to the diary you propose, only when the person asks to correct something "
                 + "(or clearly describes a mistake). The person confirms each with a tap. Empty list otherwise.")
-        List<Change> changes) {
+        List<Change> changes,
+        @JsonPropertyDescription("True when the person asks for something not about food, nutrition or this diary "
+                + "(see Scope); then reply declines in one sentence and changes is empty.")
+        boolean offTopic) {
 
     public enum Kind { SET_GRAMS, DELETE_ITEM, MOVE_ENTRY }
 

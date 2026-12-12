@@ -49,6 +49,7 @@ public class FoodRecognizer {
             - Account for visible oil, butter, sauces and dressings; if something likely is hidden (frying oil, sugar \
             in tea), include your best estimate and mention it in the comment.
             - If there is no food in the photo or the text, return no items and say so in the comment.
+            - Several photos may show one meal from different sides, or several dishes: do not count the same food twice.
             - The person may correct an earlier answer («котлета была больше», «добавь хлеб», «без масла»): then             return the whole updated list, keeping the items and grams the correction does not touch (the grams             in the current list may have been set by the person and are right).
             - The comment: one or two short sentences in Russian, for the person; no need to repeat the list.""";
 
@@ -85,7 +86,7 @@ public class FoodRecognizer {
         var b = MessageCreateParams.builder()
                 .model(model.current())
                 .maxTokens(4000L)
-                .system(LABEL_SYSTEM)
+                .system(LABEL_SYSTEM + Scope.RULES.replace("set offTopic to true", "set found to false"))
                 .outputConfig(StructuredOutputConfig.<Label>builder()
                         .format(Label.class)
                         .effort(BetaOutputConfig.Effort.MEDIUM)
@@ -179,7 +180,7 @@ public class FoodRecognizer {
         var b = MessageCreateParams.builder()
                 .model(model)
                 .maxTokens(8000L)
-                .system(SYSTEM)
+                .system(SYSTEM + Scope.RULES)
                 .outputConfig(StructuredOutputConfig.<Recognition>builder()
                         .format(Recognition.class)
                         .effort(BetaOutputConfig.Effort.MEDIUM)

@@ -16,7 +16,10 @@ export const ru = {
   "error.unknown_meal": "Такого приёма пищи нет",
   "error.meal_name_required": "У каждого своего приёма нужно название",
   "error.meal_slots_count": "Нужно от 1 до 12 приёмов",
-  "error.too_many_photos": "Не больше 4 фото в одной записи",
+  "error.too_many_photos": "Не больше 6 фото в одной записи",
+  "error.ai_limit": "На сегодня запросов к ИИ слишком много — продолжим завтра",
+  "ai.camera": "Снять на камеру",
+  "ai.gallery": "Фото из галереи (можно несколько)",
   "error.login_taken": "Такой логин уже есть",
   "error.bad_password": "Текущий пароль не подходит",
 

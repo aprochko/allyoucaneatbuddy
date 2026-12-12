@@ -171,9 +171,9 @@ export function useAiStatus() {
 
 export function useRecognize() {
   return useMutation({
-    mutationFn: (m: { photo?: Blob; text?: string; photoIds?: string[]; history?: string[]; items?: { name: string; grams: number }[] }) => {
+    mutationFn: (m: { photos?: Blob[]; text?: string; photoIds?: string[]; history?: string[]; items?: { name: string; grams: number }[] }) => {
       const form = new FormData();
-      if (m.photo) form.append("photo", m.photo, "meal.jpg");
+      (m.photos ?? []).forEach((p, i) => form.append("photo", p, `meal-${i + 1}.jpg`));
       if (m.text) form.append("text", m.text);
       for (const id of m.photoIds ?? []) form.append("photoIds", id);
       for (const h of m.history ?? []) form.append("history", h);

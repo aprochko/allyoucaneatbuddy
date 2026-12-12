@@ -98,7 +98,7 @@ export function AddFood() {
       {profile && profile.editable && !picked && !creating && <FrequentChips profileId={profile.id} day={day} meal={meal} />}
 
       {chat && profile ? (
-        <MealChat key={profile.id} profileId={profile.id} day={day} meal={meal} onMealChange={setMealPick} />
+        <MealChat key={profile.id} profileId={profile.id} day={day} meal={meal} onMealChange={setMealPick} autoCamera={params.get("photo") === "1"} />
       ) : picked && profile ? (
         <PickGrams food={picked} profileId={profile.id} day={day} meal={meal} onDone={done} onCancel={() => setPicked(null)} />
       ) : creating ? (
