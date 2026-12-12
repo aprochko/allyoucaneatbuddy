@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
-import type { DayView, FamilyMember, Food, Frequent, GoalInput, GoalPeriod, ItemInput, LastMeal, Me, MealSlot, MealType, Profile, ProfileInput, Recognition, Stats, Targets, Tip, WaterView, Weight } from "./types";
+import type { DayView, FamilyMember, Food, Frequent, GoalInput, GoalPeriod, ItemInput, LastMeal, Me, MealSlot, MealType, Profile, ProfileInput, Recognition, Stats, Targets, Tip, WaterView, Weight, WeekReview } from "./types";
 
 export function useMe() {
   return useQuery({
@@ -285,5 +285,23 @@ export function useRepeatMeal(profileId: string | undefined) {
     mutationFn: (body: { fromDay: string; meal: string; toDay: string; toMeal?: string }) =>
       api<{ entryIds: string[] }>(`/api/profiles/${profileId}/repeat`, { body }),
     onSuccess: () => invalidateDayData(qc),
+  });
+}
+
+/** The AI review of the week ending yesterday: null until someone asks for it. */
+export function useReview(profileId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["review", profileId],
+    enabled: !!profileId && enabled,
+    queryFn: async () => (await api<WeekReview | undefined>(`/api/profiles/${profileId}/review`)) ?? null,
+    staleTime: 10 * 60_000,
+  });
+}
+
+export function useCreateReview(profileId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<WeekReview>(`/api/profiles/${profileId}/review`, { method: "POST" }),
+    onSuccess: (r) => qc.setQueryData(["review", profileId], r),
   });
 }

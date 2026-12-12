@@ -5,6 +5,7 @@ import type { Profile, Stats } from "../api/types";
 import { EnergyBars, Sparkline, StackBar, WeightLine } from "../components/Charts";
 import { Icon } from "../components/Icon";
 import { ProfileChips } from "../components/ProfileChips";
+import { ReviewCard } from "../components/ReviewCard";
 import { Screen } from "../components/Screen";
 import { Sheet } from "../components/Sheet";
 import { TipCard } from "../components/TipCard";
@@ -126,6 +127,8 @@ function Body({ profile, days }: { profile: Profile; days: number }) {
           <WeightLine weights={s.weights} goal={s.targetWeightKg} />
         </section>
       )}
+
+      <ReviewCard profileId={profile.id} />
 
       {shown.length > 0 && <Tips tips={shown} profileId={profile.id} onChange={() => rerender((x) => x + 1)} />}
 

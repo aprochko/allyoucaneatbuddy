@@ -343,3 +343,10 @@ export interface LastMeal {
   kcal: number;
   names: string[];
 }
+
+export interface WeekReview {
+  from: string;
+  to: string;
+  review: { title: string; good: string; steps: string[]; idea: string };
+  createdAt: string;
+}

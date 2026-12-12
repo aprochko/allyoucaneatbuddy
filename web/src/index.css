@@ -95,6 +95,12 @@ body {
     radial-gradient(50% 60% at 95% 10%, color-mix(in oklab, var(--energy) 14%, transparent), transparent 70%);
 }
 [data-dark] .mesh { opacity: .6; }
+/* A card lit softly from its top corner: for the AI's own words. */
+.glow {
+  background-image:
+    radial-gradient(80% 120% at 0% 0%, color-mix(in oklab, var(--accent) 13%, transparent), transparent 60%),
+    radial-gradient(60% 90% at 100% 0%, color-mix(in oklab, var(--energy) 9%, transparent), transparent 60%);
+}
 
 .num { font-variant-numeric: tabular-nums; }
 

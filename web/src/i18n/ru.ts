@@ -29,6 +29,7 @@ export const ru = {
   "error.ai_failed": "ИИ не ответил, попробуй ещё раз",
   "error.ai_busy": "ИИ занят, попробуй через минуту",
   "error.ai_unreachable": "Нет связи с ИИ",
+  "error.review_need_days": "Для разбора нужно хотя бы 4 полных дня за неделю",
   "error.unsupported_image": "Такой формат фото не подходит",
 
   "welcome.title": "Давай знакомиться",
@@ -230,6 +231,15 @@ export const ru = {
   "tip.water_low.habits": "Воды маловато. Бутылка воды в рюкзаке — простой способ.",
 
   "stats.title": "Прогресс",
+  "review.title": "Разбор недели",
+  "review.lead": "ИИ посмотрит на последние 7 дней и подскажет, что получается и что попробовать",
+  "review.ask": "Разобрать неделю",
+  "review.thinking": "Смотрю на неделю…",
+  "review.good": "Что получается",
+  "review.steps": "Что попробовать",
+  "review.idea": "Идея",
+  "review.needDays": "Разбор откроется, когда за неделю будет 4 полных дня. Сейчас {k}.",
+  "review.period": "{from} – {to}",
   "stats.week": "Неделя",
   "stats.month": "Месяц",
   "stats.quarter": "3 месяца",

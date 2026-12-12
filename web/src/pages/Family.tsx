@@ -472,7 +472,7 @@ export function BodyForm({
         </div>
         <Segmented<Sex> value={f.sex} options={["FEMALE", "MALE"]} label={(s) => t(`profile.sex.${s}` as MessageKey)} onChange={(v) => up("sex", v)} />
         <Field label="profile.birthDate">
-          <input className="field" type="date" value={f.birthDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => up("birthDate", e.target.value)} required />
+          <input className="field" type="date" lang="ru" value={f.birthDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => up("birthDate", e.target.value)} required />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="profile.height">
