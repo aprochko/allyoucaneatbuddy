@@ -4,6 +4,7 @@ import { SideNav, TabBar } from "./components/TabBar";
 import { Toaster } from "./components/Toast";
 import { Progress } from "./pages/Progress";
 import { AddFood } from "./pages/AddFood";
+import { DishPage, Dishes } from "./pages/Dishes";
 import { Family, Member, NewMember } from "./pages/Family";
 import { Login } from "./pages/Login";
 import { Settings } from "./pages/Settings";
@@ -31,6 +32,8 @@ export function App() {
             <Route path="/family/:id" element={<Member />} />
             <Route path="/progress" element={<Progress />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/dishes" element={<Dishes />} />
+            <Route path="/dishes/:id" element={<DishPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </div>

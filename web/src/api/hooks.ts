@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
-import type { DayView, FamilyMember, Food, Frequent, GoalInput, GoalPeriod, ItemInput, LastMeal, Me, MealSlot, MealType, Profile, ProfileInput, Recognition, Stats, Targets, Tip, WaterView, Weight, WeekReview } from "./types";
+import type { DayView, Dish, DishInput, Favorite, FamilyMember, Food, Frequent, GoalInput, GoalPeriod, ItemInput, LastMeal, Me, MealSlot, MealType, Profile, ProfileInput, Recognition, Stats, Targets, Tip, WaterView, Weight, WeekReview } from "./types";
 
 export function useMe() {
   return useQuery({
@@ -303,5 +303,52 @@ export function useCreateReview(profileId: string | undefined) {
   return useMutation({
     mutationFn: () => api<WeekReview>(`/api/profiles/${profileId}/review`, { method: "POST" }),
     onSuccess: (r) => qc.setQueryData(["review", profileId], r),
+  });
+}
+
+export function useFavorites(profileId: string | undefined) {
+  return useQuery({
+    queryKey: ["favorites", profileId],
+    enabled: !!profileId,
+    queryFn: () => api<Favorite[]>(`/api/profiles/${profileId}/favorites`),
+  });
+}
+
+/** Stars a food with a usual portion, or takes the star away (grams null). */
+export function useSetFavorite(profileId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ foodId, grams }: { foodId: string; grams: number | null }) =>
+      api<Favorite[]>(`/api/profiles/${profileId}/favorites/${foodId}`, grams === null ? { method: "DELETE" } : { method: "PUT", body: { grams } }),
+    onSuccess: (list) => qc.setQueryData(["favorites", profileId], list),
+  });
+}
+
+export function useDishes() {
+  return useQuery({ queryKey: ["dishes"], queryFn: () => api<Dish[]>("/api/dishes") });
+}
+
+export function useSaveDish() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: DishInput }) =>
+      api<Dish>(id ? `/api/dishes/${id}` : "/api/dishes", { method: id ? "PUT" : "POST", body: input }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["dishes"] });
+      qc.invalidateQueries({ queryKey: ["foods"] });
+      qc.invalidateQueries({ queryKey: ["favorites"] });
+    },
+  });
+}
+
+export function useDeleteDish() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/api/dishes/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["dishes"] });
+      qc.invalidateQueries({ queryKey: ["foods"] });
+      qc.invalidateQueries({ queryKey: ["favorites"] });
+    },
   });
 }

@@ -350,3 +350,33 @@ export interface WeekReview {
   review: { title: string; good: string; steps: string[]; idea: string };
   createdAt: string;
 }
+
+export interface Favorite {
+  food: Food;
+  grams: number;
+  dish: boolean;
+}
+
+export interface DishIngredient {
+  foodId: string;
+  name: string;
+  grams: number;
+}
+
+export interface Dish {
+  id: string;
+  name: string;
+  ingredients: DishIngredient[];
+  cookedGrams: number | null;
+  portionGrams: number;
+  food: Food;
+  mine: boolean;
+  updatedAt: string;
+}
+
+export interface DishInput {
+  name: string;
+  ingredients: { foodId: string; grams: number }[];
+  cookedGrams: number | null;
+  portionGrams: number;
+}

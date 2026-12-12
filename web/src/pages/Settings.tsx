@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api/client";
+import { Link } from "react-router";
+import { Icon } from "../components/Icon";
 import { Card, Screen } from "../components/Screen";
 import { t } from "../i18n";
 import type { MessageKey } from "../i18n/ru";
@@ -19,6 +21,16 @@ export function Settings() {
   return (
     <Screen title={t("settings.title")}>
       <div className="space-y-4">
+        <Link to="/dishes" className="glass rise press flex items-center gap-3 rounded-3xl p-4">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl text-accent" style={{ background: "var(--accent-soft)" }}>
+            <Icon name="bowl" size={22} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-extrabold">{t("settings.dishes")}</span>
+            <span className="block text-[13px] font-medium text-ink-2">{t("settings.dishesHint")}</span>
+          </span>
+          <Icon name="right" size={20} className="text-ink-3" />
+        </Link>
         <Card className="space-y-4">
           <h2 className="text-lg font-bold">{t("settings.look")}</h2>
           <div className="grid grid-cols-3 gap-3">

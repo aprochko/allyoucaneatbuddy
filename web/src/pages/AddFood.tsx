@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
-import { useAddMeal, useAiStatus, useDeleteMeal, useFoodSearch, useFrequent, useMe, useMealSlots, useProfiles } from "../api/hooks";
+import { useAddMeal, useAiStatus, useDeleteMeal, useDishes, useFavorites, useFoodSearch, useFrequent, useMe, useMealSlots, useProfiles, useSetFavorite } from "../api/hooks";
 import { toast } from "../components/Toast";
 import type { Food } from "../api/types";
 import { Icon } from "../components/Icon";
@@ -31,6 +31,8 @@ export function AddFood() {
   const [picked, setPicked] = useState<Food | null>(null);
   const [creating, setCreating] = useState(false);
   const { data: found, isFetching } = useFoodSearch(q);
+  const { data: dishes } = useDishes();
+  const dishIds = new Set((dishes ?? []).map((d) => d.id));
   const editable = (profiles ?? []).filter((p) => p.editable);
   const done = (d: string) => nav(d === today ? "/" : `/?day=${d}`);
   const chat = ai?.enabled && !search;
@@ -52,6 +54,7 @@ export function AddFood() {
         </div>
       )}
 
+      {profile && profile.editable && !picked && !creating && <FavoriteChips profileId={profile.id} day={day} meal={meal} />}
       {profile && profile.editable && !picked && !creating && <FrequentChips profileId={profile.id} day={day} meal={meal} />}
 
       {chat && profile ? (
@@ -79,7 +82,10 @@ export function AddFood() {
                 <li key={f.id}>
                   <button onClick={() => setPicked(f)} className="flex w-full items-center justify-between gap-3 py-3 text-left">
                     <span className="min-w-0">
-                      <span className="block truncate font-semibold">{f.name}</span>
+                      <span className="flex items-center gap-1.5 font-semibold">
+                        {dishIds.has(f.id) && <Icon name="bowl" size={16} className="shrink-0 text-accent" />}
+                        <span className="truncate">{f.name}</span>
+                      </span>
                       {f.brand && <span className="block truncate text-sm text-muted">{f.brand}</span>}
                     </span>
                     <span className="shrink-0 text-sm text-muted">
@@ -90,9 +96,14 @@ export function AddFood() {
               ))}
             </ul>
             {q.trim().length >= 2 && !isFetching && found?.length === 0 && <p className="py-3 text-muted">{t("add.notFound")}</p>}
-            <button onClick={() => setCreating(true)} className="btn btn-ghost mt-3 w-full">
-              <Icon name="plus" size={18} /> {t("add.newFood")}
-            </button>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button onClick={() => setCreating(true)} className="btn btn-ghost w-full">
+                <Icon name="plus" size={18} /> {t("add.newFood")}
+              </button>
+              <Link to="/dishes/new" className="btn btn-ghost w-full">
+                <Icon name="bowl" size={18} /> {t("dish.new")}
+              </Link>
+            </div>
           </Card>
         </>
       )}
@@ -115,7 +126,13 @@ function PickGrams({
   onDone: (day: string) => void;
   onCancel: () => void;
 }) {
-  const [grams, setGrams] = useState(100);
+  const { data: favorites } = useFavorites(profileId);
+  const { data: dishes } = useDishes();
+  const favorite = favorites?.find((f) => f.food.id === food.id);
+  const usual = favorite?.grams ?? dishes?.find((d) => d.id === food.id)?.portionGrams;
+  const [typed, setGrams] = useState<number | null>(null);
+  const grams = typed ?? usual ?? 100;
+  const star = useSetFavorite(profileId);
   const { data: slots } = useMealSlots(profileId);
   const [picked, setMeal] = useState<string | undefined>(initialMeal);
   const meal = picked ?? (slots ? guessMeal(slots) : undefined);
@@ -131,7 +148,22 @@ function PickGrams({
   return (
     <Card>
       <div className="mb-4 flex items-start justify-between gap-3">
-        <h2 className="text-xl font-bold">{food.name}</h2>
+        <h2 className="min-w-0 flex-1 text-xl font-bold">{food.name}</h2>
+        <button
+          onClick={() => {
+            star.mutate({ foodId: food.id, grams: favorite ? null : grams });
+            navigator.vibrate?.(8);
+            if (!favorite) toast(t("fav.added", { name: food.name, g: num(grams) }));
+          }}
+          disabled={star.isPending || !favorites}
+          className="press grid size-9 shrink-0 place-items-center rounded-full"
+          style={{ color: favorite ? "var(--energy)" : "var(--ink-3)", background: favorite ? "color-mix(in oklab, var(--energy) 14%, transparent)" : "var(--surface-2)" }}
+          aria-pressed={!!favorite}
+          aria-label={favorite ? t("fav.remove") : t("fav.add")}
+          title={favorite ? t("fav.remove") : t("fav.add")}
+        >
+          <Icon name="star" size={18} filled={!!favorite} />
+        </button>
         <button onClick={onCancel} className="rounded-full p-1 text-muted" aria-label="×">
           <Icon name="close" />
         </button>
@@ -250,18 +282,50 @@ function NewFood({ initialName, onCancel, onCreated }: { initialName: string; on
   );
 }
 
+/** Starred foods with their usual portion: one tap logs it. */
+function FavoriteChips({ profileId, day, meal: given }: { profileId: string; day: string; meal?: string }) {
+  const { data: slots } = useMealSlots(profileId);
+  const meal = given ?? (slots ? guessMeal(slots) : undefined);
+  const { data: list } = useFavorites(profileId);
+  if (!meal || !list || list.length === 0) return null;
+  return (
+    <QuickChips
+      profileId={profileId}
+      day={day}
+      meal={meal}
+      title={t("fav.title")}
+      star
+      items={list.map((f) => ({ foodId: f.food.id, name: f.food.name, grams: f.grams, kcal: (f.food.kcal * f.grams) / 100 }))}
+    />
+  );
+}
+
 /** "The usual": the foods most often logged in this meal, one tap logs the last portion again. */
 function FrequentChips({ profileId, day, meal: given }: { profileId: string; day: string; meal?: string }) {
   const { data: slots } = useMealSlots(profileId);
   const meal = given ?? (slots ? guessMeal(slots) : undefined);
   const { data: list } = useFrequent(profileId, meal);
-  const add = useAddMeal(profileId);
-  const del = useDeleteMeal();
   if (!meal || !list || list.length === 0) return null;
   const slot = slots?.find((s) => s.key === meal);
+  return <QuickChips profileId={profileId} day={day} meal={meal} title={t("add.frequent", { meal: mealName(slot, meal) })} items={list} />;
+}
+
+interface Quick {
+  foodId: string;
+  name: string;
+  grams: number;
+  kcal: number;
+}
+
+function QuickChips({ profileId, day, meal, title, items: list, star }: { profileId: string; day: string; meal: string; title: string; items: Quick[]; star?: boolean }) {
+  const add = useAddMeal(profileId);
+  const del = useDeleteMeal();
   return (
     <section className="mb-4">
-      <h2 className="mb-2 px-1 text-[13px] font-bold uppercase tracking-wider text-ink-2">{t("add.frequent", { meal: mealName(slot, meal) })}</h2>
+      <h2 className="mb-2 flex items-center gap-1.5 px-1 text-[13px] font-bold uppercase tracking-wider text-ink-2">
+        {star && <Icon name="star" size={14} filled className="text-[var(--energy)]" />}
+        {title}
+      </h2>
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
         {list.map((f) => (
           <button

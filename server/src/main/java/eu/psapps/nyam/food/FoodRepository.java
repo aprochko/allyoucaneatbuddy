@@ -92,4 +92,27 @@ public class FoodRepository {
                         f.sugar(), f.fiber(), f.salt(), json.writeValueAsString(f.nutrients()), createdBy)
                 .query(UUID.class).single();
     }
+
+    /** Replaces a food's name and values (a dish after its recipe changed). */
+    public void update(UUID id, Food f) {
+        jdbc.sql("""
+                        UPDATE foods SET name = ?, kcal = ?, protein = ?, fat = ?, carbs = ?, sugar = ?, fiber = ?,
+                                         salt = ?, nutrients = ?::jsonb
+                        WHERE id = ?""")
+                .params(f.name(), f.kcal(), f.protein(), f.fat(), f.carbs(), f.sugar(), f.fiber(), f.salt(),
+                        json.writeValueAsString(f.nutrients()), id)
+                .update();
+    }
+
+    public List<Food> findAll(java.util.Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT " + COLUMNS + " FROM foods WHERE id IN (:ids)").param("ids", ids).query(this::map)
+                .list();
+    }
+
+    public void delete(UUID id) {
+        jdbc.sql("DELETE FROM foods WHERE id = ?").param(id).update();
+    }
 }
