@@ -1,0 +1,8 @@
+# Sourced by the nginx image's entrypoint before the templates: nginx does not start when the upstream file that
+# nyam.conf includes is missing, so without one (a new server, a lost file) it starts with the app service by name
+# (any app container). deploy/autodeploy.sh points it at the running container on its next run.
+if [ ! -s /etc/nginx/upstream/app.conf ]; then
+  mkdir -p /etc/nginx/upstream
+  echo "server app:8080;" > /etc/nginx/upstream/app.conf
+  echo "nyam: no upstream file, starting with the app service" >&2
+fi

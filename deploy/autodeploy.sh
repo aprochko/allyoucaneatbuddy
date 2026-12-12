@@ -40,19 +40,31 @@ UPSTREAM="$DATA/upstream/app.conf"
 point_nginx() {
   local c lines=""
   for c in "$@"; do lines+="server $(docker inspect -f '{{.Name}}' "$c" | tr -d /):8080;"$'\n'; done
-  mkdir -p "$DATA/upstream"
-  printf '%s' "$lines" > "$UPSTREAM.new" && mv "$UPSTREAM.new" "$UPSTREAM"
+  upstream_writable
+  printf '%s' "$lines" > "$UPSTREAM.new" && mv -f "$UPSTREAM.new" "$UPSTREAM"
   compose exec -T nginx nginx -s reload 2>/dev/null || true
+}
+
+# The folder is ours: docker creates a missing bind-mount source as root, and the nginx entrypoint may write the
+# fallback file as root. Taken back with a throwaway container (the deploy user is in the docker group).
+upstream_writable() {
+  mkdir -p "$DATA/upstream" 2>/dev/null || true
+  if [ -w "$DATA/upstream" ] && { [ ! -e "$UPSTREAM" ] || [ -w "$UPSTREAM" ]; }; then return 0; fi
+  docker run --rm -v "$(readlink -f "$DATA/upstream"):/u" nginx:1.27-alpine chown -R "$(id -u):$(id -g)" /u
+  log "upstream folder: ownership taken back"
 }
 
 # nginx does not start with a name that does not resolve: before the first deploy, or after `compose down` removed
 # the containers it names, the file names the service instead (any app container).
 upstream_usable() {
-  local n
+  local n ok=1
+  upstream_writable
+  [ -s "$UPSTREAM" ] || ok=0
   for n in $(sed -n 's/^server \([^:]*\):.*/\1/p' "$UPSTREAM" 2>/dev/null); do
-    [ "$n" = app ] || docker inspect "$n" >/dev/null 2>&1 || { rm -f "$UPSTREAM"; break; }
+    [ "$n" = app ] || docker inspect "$n" >/dev/null 2>&1 || ok=0
   done
-  [ -s "$UPSTREAM" ] || { mkdir -p "$DATA/upstream"; echo "server app:8080;" > "$UPSTREAM"; }
+  # replaced in one step, never removed: nginx may restart at any moment
+  [ "$ok" = 1 ] || { echo "server app:8080;" > "$UPSTREAM.new" && mv -f "$UPSTREAM.new" "$UPSTREAM"; }
 }
 
 # rollout: the app on the current image and settings, without a moment when nothing answers.

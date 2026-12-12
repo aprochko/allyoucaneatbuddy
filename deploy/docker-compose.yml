@@ -62,7 +62,9 @@ services:
       NGINX_ENVSUBST_FILTER: NYAM_
     volumes:
       - ./nginx:/etc/nginx/templates:ro
-      - ./data/upstream:/etc/nginx/upstream:ro
+      # rw: the entrypoint writes a fallback when the file is missing (nginx-init)
+      - ./data/upstream:/etc/nginx/upstream
+      - ./nginx-init/10-nyam-upstream.envsh:/docker-entrypoint.d/10-nyam-upstream.envsh:ro
       - ${NYAM_CERT_DIR:-./data/letsencrypt}:/etc/letsencrypt:ro
     networks:
       default: {}
