@@ -10,7 +10,7 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {
-        registry.addViewController("/{path:^(?!api|actuator|assets)[\\w-]+}").setViewName("forward:/index.html");
-        registry.addViewController("/{path:^(?!api|actuator|assets)[\\w-]+}/**").setViewName("forward:/index.html");
+        registry.addViewController("/{path:^(?!api|actuator|assets|mcp)[\\w-]+}").setViewName("forward:/index.html");
+        registry.addViewController("/{path:^(?!api|actuator|assets|mcp)[\\w-]+}/**").setViewName("forward:/index.html");
     }
 }

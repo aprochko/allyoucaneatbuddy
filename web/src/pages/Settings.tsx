@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api/client";
 import { Link } from "react-router";
-import { useAiSettings, useAiStatus, useMe, useSetAiModel } from "../api/hooks";
+import { useAiSettings, useAiStatus, useIssueMcpToken, useMcpTokens, useMe, useRevokeMcpToken, useSetAiModel } from "../api/hooks";
 import { Icon } from "../components/Icon";
 import { Card, Screen } from "../components/Screen";
 import { t } from "../i18n";
@@ -33,6 +33,7 @@ export function Settings() {
           <Icon name="right" size={20} className="text-ink-3" />
         </Link>
         <AiModelCard />
+        <AssistantsCard />
         <Card className="space-y-4">
           <h2 className="text-lg font-bold">{t("settings.look")}</h2>
           <div className="grid grid-cols-3 gap-3">
@@ -115,6 +116,72 @@ const MODEL_NAMES: Record<string, string> = {
 };
 
 /** For admins: which Claude model recognizes food, reviews weeks and answers in the chat. */
+/** Tokens for assistants (ps:link, Claude): the address with the token is shown once, when made. */
+function AssistantsCard() {
+  const { data: list } = useMcpTokens();
+  const issue = useIssueMcpToken();
+  const revoke = useRevokeMcpToken();
+  const [label, setLabel] = useState("");
+  const [made, setMade] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const make = async () => {
+    const r = await issue.mutateAsync(label.trim() || t("mcp.defaultLabel"));
+    setMade(`${location.origin}${r.path}`);
+    setCopied(false);
+    setLabel("");
+  };
+  return (
+    <Card className="space-y-3">
+      <div>
+        <h2 className="text-lg font-bold">{t("mcp.title")}</h2>
+        <p className="text-[13px] font-medium text-ink-2">{t("mcp.hint")}</p>
+      </div>
+      {made && (
+        <div className="space-y-2 rounded-2xl bg-accent/10 p-3">
+          <p className="text-[13px] font-semibold text-ink-2">{t("mcp.once")}</p>
+          <code className="block break-all rounded-xl bg-surface p-2 text-xs">{made}</code>
+          <button
+            className="btn w-full"
+            onClick={async () => {
+              await navigator.clipboard?.writeText(made);
+              setCopied(true);
+            }}
+          >
+            {copied ? t("mcp.copied") : t("mcp.copy")}
+          </button>
+        </div>
+      )}
+      {(list ?? []).length > 0 && (
+        <ul className="divide-y divide-line">
+          {list!.map((k) => (
+            <li key={k.id} className="flex items-center justify-between gap-3 py-2.5">
+              <span className="min-w-0">
+                <span className="block truncate font-semibold">{k.label}</span>
+                <span className="block text-xs text-ink-3">
+                  {k.lastUsedAt ? t("mcp.used", { when: new Date(k.lastUsedAt).toLocaleString("ru", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) }) : t("mcp.unused")}
+                </span>
+              </span>
+              <button
+                className="shrink-0 rounded-full bg-danger/10 px-3 py-1.5 text-sm font-semibold text-danger"
+                disabled={revoke.isPending}
+                onClick={() => confirm(t("mcp.revokeAsk", { name: k.label })) && revoke.mutate(k.id)}
+              >
+                {t("mcp.revoke")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex gap-2">
+        <input className="field flex-1" placeholder={t("mcp.labelHint")} value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} />
+        <button className="btn shrink-0" onClick={make} disabled={issue.isPending}>
+          {t("mcp.add")}
+        </button>
+      </div>
+    </Card>
+  );
+}
+
 function AiModelCard() {
   const { data: me } = useMe();
   const { data: ai } = useAiStatus();

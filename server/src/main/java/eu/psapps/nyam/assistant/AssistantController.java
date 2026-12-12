@@ -122,7 +122,7 @@ public class AssistantController {
         return out;
     }
 
-    static String mealName(MealSlot m) {
+    public static String mealName(MealSlot m) {
         if (m.name() != null && !m.name().isBlank()) {
             return m.name();
         }

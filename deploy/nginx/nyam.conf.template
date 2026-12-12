@@ -55,6 +55,13 @@ server {
         add_header X-Content-Type-Options nosniff always;
     }
 
+    # Assistants (MCP, docs/mcp.md): the person's token may be in the path, so these requests are not logged.
+    location /mcp {
+        access_log off;
+        proxy_pass http://nyam_app;
+        proxy_read_timeout 2m;
+    }
+
     location / {
         proxy_pass http://nyam_app;
         proxy_read_timeout 2m;

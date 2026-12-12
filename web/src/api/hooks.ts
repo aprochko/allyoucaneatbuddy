@@ -377,3 +377,30 @@ export function useSetAiModel() {
     onSuccess: (s) => qc.setQueryData(["admin-ai"], s),
   });
 }
+
+export interface McpToken {
+  id: string;
+  label: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export function useMcpTokens() {
+  return useQuery({ queryKey: ["mcp-tokens"], queryFn: () => api<McpToken[]>("/api/mcp-tokens") });
+}
+
+export function useIssueMcpToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (label: string) => api<{ token: string; path: string }>("/api/mcp-tokens", { method: "POST", body: { label } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["mcp-tokens"] }),
+  });
+}
+
+export function useRevokeMcpToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/api/mcp-tokens/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["mcp-tokens"] }),
+  });
+}
