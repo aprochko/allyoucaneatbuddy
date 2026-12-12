@@ -103,7 +103,8 @@ public class StatsService {
                 today.streak().current(), today.streak().today(), p.ageOn(day), parent,
                 p.teenView() == Profile.TeenView.HABITS && !parent, p.name(), g == null ? p.goal() : g.goal(),
                 g == null ? Set.of() : g.focus(), g == null ? null : g.targetWeightKg(), weights,
-                active.stream().anyMatch(s -> s.key().equals("BREAKFAST")), lateSlot);
+                active.stream().anyMatch(s -> s.key().equals("BREAKFAST")), lateSlot,
+                day.equals(now) ? repo.tipFoods(p.id(), day.minusDays(60)) : List.of());
         var tips = TipEngine.tips(ctx);
         if (p.ageOn(day) < 18) {
             tips = tips.stream().filter(t -> !TipEngine.ADULT_ONLY.contains(t.key())).toList();

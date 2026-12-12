@@ -1,6 +1,7 @@
 package eu.psapps.nyam.api
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 // The server's JSON (web/src/api/types.ts is the reference); unknown fields are ignored.
 
@@ -246,4 +247,15 @@ data class LabelView(
     val fiber: Double? = null,
     val salt: Double? = null,
     val comment: String? = null,
+)
+
+/** One piece of advice; {@code params} as the server sends them (see ui/Tips.kt for the wording). */
+@Serializable
+data class Tip(
+    val key: String,
+    val scope: String,
+    val tone: String,
+    val priority: Int,
+    val variant: String,
+    val params: JsonObject = JsonObject(emptyMap()),
 )

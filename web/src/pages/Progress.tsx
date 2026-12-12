@@ -270,7 +270,7 @@ function Tips({ tips, profileId, onChange }: { tips: import("../api/types").Tip[
           key={tip.key}
           tip={tip}
           onDismiss={() => {
-            dismissTip(profileId, tip.key);
+            dismissTip(profileId, tip);
             onChange();
           }}
         />

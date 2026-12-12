@@ -111,6 +111,8 @@ class Api(context: Context, val server: String) {
     suspend fun stats(profileId: String, days: Int): Stats =
         get("/api/profiles/$profileId/stats") { parameter("days", days) }
 
+    suspend fun tips(profileId: String, day: String): List<Tip> =
+        get("/api/profiles/$profileId/tips") { parameter("day", day) }
     suspend fun family(): List<FamilyMember> = get("/api/family/overview")
     suspend fun frequent(profileId: String, meal: String?): List<Frequent> =
         get("/api/profiles/$profileId/frequent") { meal?.let { parameter("meal", it) }; parameter("limit", 12) }

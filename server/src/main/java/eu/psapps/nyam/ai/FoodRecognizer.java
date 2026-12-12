@@ -102,6 +102,26 @@ public class FoodRecognizer {
         return run(b.build());
     }
 
+    /** A short structured answer to a text question (the hourly advice). */
+    public <T> T ask(Class<T> type, String system, String question) {
+        if (!enabled()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai_disabled");
+        }
+        var b = MessageCreateParams.builder()
+                .model(model.current())
+                .maxTokens(4000L)
+                .system(system)
+                .outputConfig(StructuredOutputConfig.<T>builder()
+                        .format(type)
+                        .effort(BetaOutputConfig.Effort.LOW)
+                        .build())
+                .addUserMessage(question);
+        if (FALLBACK_MODELS.stream().anyMatch(model.current()::startsWith)) {
+            b.addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01).fallbacksDefault();
+        }
+        return run(b.build());
+    }
+
     static final String LABEL_SYSTEM = """
             You read the nutrition facts table on a food package from a photo, for a family food diary. Labels may \
             be in Russian («Пищевая ценность в 100 г», белки, жиры, углеводы, ккал/кДж), German («Nährwerte pro \

@@ -6,6 +6,7 @@ import eu.psapps.nyam.goal.GoalRepository;
 import eu.psapps.nyam.profile.Profile;
 import eu.psapps.nyam.profile.ProfileAccess;
 import eu.psapps.nyam.profile.ProfileRepository;
+import eu.psapps.nyam.tips.TipAdvisor;
 import eu.psapps.nyam.tips.TipEngine;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
@@ -48,9 +49,11 @@ public class StatsController {
     private final ProfileRepository profiles;
     private final GoalRepository goals;
     private final JdbcClient jdbc;
+    private final TipAdvisor advisor;
 
     public StatsController(StatsService stats, ProfileAccess access, ProfileRepository profiles, GoalRepository goals,
-            JdbcClient jdbc) {
+            JdbcClient jdbc, TipAdvisor advisor) {
+        this.advisor = advisor;
         this.stats = stats;
         this.access = access;
         this.profiles = profiles;
@@ -74,7 +77,8 @@ public class StatsController {
     public List<TipEngine.Tip> tips(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id,
             @RequestParam(required = false) LocalDate day) {
         Profile p = access.read(id);
-        return stats.tips(user, p, day == null ? stats.today() : day);
+        LocalDate d = day == null ? stats.today() : day;
+        return advisor.with(user, p, d, stats.tips(user, p, d));
     }
 
     /** A weighing; the newest one is also the profile's weight, which the targets use. */
@@ -160,7 +164,7 @@ public class StatsController {
         for (Profile p : profiles.findAll()) {
             StatsView week = stats.stats(user, p, d.minusDays(6), d);
             var today = week.days().get(week.days().size() - 1);
-            var tips = stats.tips(user, p, d);
+            var tips = advisor.with(user, p, d, stats.tips(user, p, d));
             out.add(new Member(p.id(), p.name(), p.color(), p.ageOn(d), user.id().equals(p.userId()), p.teenView(),
                     today.kcal(), today.target().kcal(), today.protein(), today.target().protein(), today.fiber(),
                     today.target().fiber(), today.waterMl(), today.target().waterMl(), today.lastAt(),

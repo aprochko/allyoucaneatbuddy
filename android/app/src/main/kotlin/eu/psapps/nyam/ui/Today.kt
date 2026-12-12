@@ -40,6 +40,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import eu.psapps.nyam.api.DayView
 import eu.psapps.nyam.api.Entry
+import eu.psapps.nyam.api.EntryInput
+import eu.psapps.nyam.api.ItemInput
+import eu.psapps.nyam.api.Tip
 import eu.psapps.nyam.api.Item
 import eu.psapps.nyam.api.Profile
 import eu.psapps.nyam.api.WaterView
@@ -91,6 +94,8 @@ fun TodayScreen(state: AppState, onAdd: (day: String, meal: String?) -> Unit) {
     var water by remember { mutableStateOf<WaterView?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<Pair<Entry, Item>?>(null) }
+    var tips by remember { mutableStateOf<List<Tip>>(emptyList()) }
+    var hiddenTips by rememberSaveable { mutableStateOf(setOf<String>()) }
 
     LaunchedEffect(profile?.id, dayText, state.version) {
         val id = profile?.id ?: return@LaunchedEffect
@@ -99,6 +104,7 @@ fun TodayScreen(state: AppState, onAdd: (day: String, meal: String?) -> Unit) {
             view = state.api.day(id, dayText)
             water = state.api.water(id, dayText)
         }.onFailure { error = errorText(it) }
+        tips = runCatching { state.api.tips(id, dayText) }.getOrDefault(emptyList())
     }
 
     LazyColumn(
@@ -143,6 +149,29 @@ fun TodayScreen(state: AppState, onAdd: (day: String, meal: String?) -> Unit) {
                 }
             }
             Spacer(Modifier.height(12.dp))
+        }
+        val tip = tipOfDay(tips, hiddenTips)
+        if (tip != null) {
+            item {
+                val food = tip.food()?.takeIf { profile?.editable == true && day == LocalDate.now() }
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    TipCard(tip, onDismiss = { hiddenTips = hiddenTips + tipId(tip) },
+                        action = food?.let { f ->
+                            "+ ${f.name}, ${n(f.grams)} г" to {
+                                val meal = f.meal?.takeIf { m -> v.meals.any { it.key == m } } ?: guessMeal(v.meals)
+                                if (meal != null && profile != null) scope.launch {
+                                    runCatching {
+                                        view = state.api.addMeal(profile.id, EntryInput(dayText, meal, "MANUAL",
+                                            listOf(ItemInput(foodId = f.foodId, grams = f.grams))))
+                                        hiddenTips = hiddenTips + tipId(tip)
+                                        state.changed()
+                                    }.onFailure { error = errorText(it) }
+                                }
+                            }
+                        })
+                }
+                Spacer(Modifier.height(12.dp))
+            }
         }
         item {
             val w = water

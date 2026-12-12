@@ -106,4 +106,25 @@ public class StatsRepository {
     private static LocalTime time(Time t) {
         return t == null ? null : t.toLocalTime();
     }
+
+    /**
+     * Foods to suggest in advice: what this profile ate in the last 60 days (then the rest of the family), with the
+     * usual portion and the values per 100 g.
+     */
+    public List<eu.psapps.nyam.tips.TipEngine.Candidate> tipFoods(java.util.UUID profileId, LocalDate since) {
+        return jdbc.sql("""
+                        SELECT f.id, f.name, percentile_cont(0.5) WITHIN GROUP (ORDER BY i.grams) AS grams,
+                               f.kcal, f.protein, coalesce(f.fiber, 0) AS fiber,
+                               bool_or(e.profile_id = :p) AS own, count(*) AS n
+                        FROM meal_entries e JOIN meal_items i ON i.entry_id = e.id JOIN foods f ON f.id = i.food_id
+                        WHERE e.eaten_on >= :since
+                        GROUP BY f.id, f.name, f.kcal, f.protein, f.fiber
+                        ORDER BY own DESC, n DESC
+                        LIMIT 40""")
+                .param("p", profileId).param("since", since)
+                .query((rs, i) -> new eu.psapps.nyam.tips.TipEngine.Candidate(rs.getObject("id", java.util.UUID.class),
+                        rs.getString("name"), Math.round(rs.getDouble("grams") / 5) * 5.0, rs.getDouble("kcal"),
+                        rs.getDouble("protein"), rs.getDouble("fiber")))
+                .list();
+    }
 }

@@ -54,7 +54,7 @@ class TipEngineTest {
     static TipEngine.Context ctx(StatsView week, StatsView.Day today, LocalTime now, int age, boolean parent,
             Goal goal) {
         return new TipEngine.Context(week, today, now, 7, true, age, parent, false, "Маша", goal, Set.of(), null,
-                List.of(), true, false);
+                List.of(), true, false, List.of());
     }
 
     static List<String> keys(List<TipEngine.Tip> tips) {
@@ -134,32 +134,61 @@ class TipEngineTest {
         var down = List.of(new StatsView.Weight(DAY.minusDays(20), 90), new StatsView.Weight(DAY.minusDays(10), 89.4),
                 new StatsView.Weight(DAY, 88.8));
         var c = new TipEngine.Context(w, null, null, 0, false, 40, false, false, "А", Goal.LOSE, Set.of(), 80.0, down,
-                true, false);
+                true, false, List.of());
         assertTrue(keys(TipEngine.tips(c)).contains("weight_trend"));
         var up = List.of(down.get(2), down.get(1), new StatsView.Weight(DAY, 90));
         var c2 = new TipEngine.Context(w, null, null, 0, false, 40, false, false, "А", Goal.LOSE, Set.of(), 80.0, up,
-                true, false);
+                true, false, List.of());
         assertFalse(keys(TipEngine.tips(c2)).contains("weight_trend"));
     }
 
     @Test
-    void proteinLeftOnlyInTheEvening() {
+    void proteinGapCountsAgainstTheTimeOfDay() {
         var w = week(2, r(2000, 85, 29, 20, 4), 20, List.of(), Goal.MAINTAIN);
+        // 30 of 80 g at one o'clock is on track; at seven in the evening it is not.
         assertFalse(keys(TipEngine.tips(ctx(w, today(1500, 30), LocalTime.of(13, 0), 35, false, Goal.MAINTAIN)))
                 .contains("protein_left"));
         var evening = TipEngine.tips(ctx(w, today(1500, 30), LocalTime.of(19, 0), 35, false, Goal.MAINTAIN));
         var tip = evening.stream().filter(t -> t.key().equals("protein_left")).findFirst().orElseThrow();
         assertEquals(50L, tip.params().get("left"));
-        // A half-logged day says nothing.
-        assertFalse(keys(TipEngine.tips(ctx(w, today(600, 10), LocalTime.of(19, 0), 35, false, Goal.MAINTAIN)))
+        // A past day that was not logged in full says nothing.
+        assertFalse(keys(TipEngine.tips(ctx(w, today(600, 10), null, 35, false, Goal.MAINTAIN)))
                 .contains("protein_left"));
+    }
+
+    @Test
+    void suggestsAFoodTheFamilyEats() {
+        var w = week(2, r(2000, 85, 29, 20, 4), 20, List.of(), Goal.MAINTAIN);
+        var base = ctx(w, today(1500, 30), LocalTime.of(19, 0), 35, false, Goal.MAINTAIN);
+        var foods = List.of(
+                new TipEngine.Candidate(java.util.UUID.randomUUID(), "Хлеб", 30, 250, 8, 2),
+                new TipEngine.Candidate(java.util.UUID.randomUUID(), "Творог 5%", 200, 121, 17, 0),
+                new TipEngine.Candidate(java.util.UUID.randomUUID(), "Яйцо", 55, 157, 12.7, 0));
+        var c = new TipEngine.Context(base.week(), base.today(), base.now(), 7, true, 35, false, false, "Маша",
+                Goal.MAINTAIN, Set.of(), null, List.of(), true, false, foods);
+        var tip = TipEngine.tips(c).stream().filter(t -> t.key().equals("protein_food")).findFirst().orElseThrow();
+        assertEquals("Творог 5%", tip.params().get("food"));
+        assertEquals(200L, tip.params().get("grams"));
+        assertEquals(34L, tip.params().get("gain"));
+        assertFalse(keys(TipEngine.tips(c)).contains("protein_left"));
+    }
+
+    @Test
+    void anEmptyMorningGetsAStart() {
+        var w = week(2, r(2000, 85, 29, 20, 4), 20, List.of(), Goal.MAINTAIN);
+        var empty = new StatsView.Day(java.time.LocalDate.of(2026, 12, 12), false, false, 0, 0, 0, 0, 0, 0, 0, 0,
+                today(1500, 30).target(), null, null, 0, false);
+        assertTrue(keys(TipEngine.tips(ctx(w, empty, LocalTime.of(9, 30), 35, false, Goal.MAINTAIN)))
+                .contains("start_day"));
+        assertFalse(keys(TipEngine.tips(ctx(w, empty, LocalTime.of(7, 30), 35, false, Goal.MAINTAIN)))
+                .contains("start_day"));
     }
 
     @Test
     void breakfastProteinAndHabitsWithoutNumbers() {
         var w = week(5, r(2000, 85, 29, 20, 4), 8, List.of(), Goal.MAINTAIN);
         var c = new TipEngine.Context(w, null, null, 0, false, 14, false, true, "А", Goal.MAINTAIN,
-                Set.of(Focus.ROUTINE), null, List.of(), true, false);
+                Set.of(Focus.ROUTINE), null, List.of(), true, false, List.of());
         var tip = TipEngine.tips(c).stream().filter(t -> t.key().equals("protein_breakfast")).findFirst()
                 .orElseThrow();
         assertEquals("habits", tip.variant());

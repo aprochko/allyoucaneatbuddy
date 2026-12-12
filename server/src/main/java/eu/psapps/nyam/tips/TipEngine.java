@@ -33,7 +33,11 @@ public final class TipEngine {
      */
     public record Context(StatsView week, Day today, LocalTime now, int streak, boolean streakToday, int age,
             boolean parent, boolean habits, String name, Goal goal, Set<Focus> focus, Double targetWeightKg,
-            List<StatsView.Weight> weights21, boolean hasBreakfast, boolean lateSlot) {}
+            List<StatsView.Weight> weights21, boolean hasBreakfast, boolean lateSlot, List<Candidate> foods) {}
+
+    /** A food the family eats, to suggest: its usual portion and values per 100 g. */
+    public record Candidate(java.util.UUID foodId, String name, double grams, double kcal100, double protein100,
+            double fiber100) {}
 
     private static final Set<Integer> MILESTONES = Set.of(3, 7, 14, 30, 60, 100, 150, 200, 365);
     private static final Pattern NATURAL_SUGAR = Pattern.compile(
@@ -53,18 +57,39 @@ public final class TipEngine {
             out.add(tip("streak", Scope.DAY, Tone.POSITIVE, 30, variant, Map.of("n", c.streak())));
         }
         Day d = c.today();
-        boolean dayOver = c.now() == null || !c.now().isBefore(LocalTime.of(17, 0));
-        if (d != null && d.full() && dayOver && d.target().protein() > 0) {
+        LocalTime now = c.now();
+        boolean dayOver = now == null || !now.isBefore(LocalTime.of(17, 0));
+        // During the day a gap counts against what is usually eaten by now: nothing before 8:00, all by 20:00.
+        double expected = now == null ? 1 : Math.clamp((now.toSecondOfDay() / 60.0 - 8 * 60) / (12 * 60.0), 0, 1);
+        boolean judge = d != null && (now == null ? d.full() : d.logged() && !now.isBefore(LocalTime.of(13, 0)));
+        if (judge && d.target().protein() > 0) {
             double left = d.target().protein() - d.protein();
-            if (d.protein() < d.target().protein() * 0.6 && left >= 20) {
-                out.add(tip("protein_left", Scope.DAY, Tone.NUDGE, 60, variant, Map.of("left", Math.round(left))));
+            double share = now == null ? 0.6 : expected * 0.7;
+            if (d.protein() < d.target().protein() * share && left >= 20) {
+                var food = pick(c.foods(), Candidate::protein100, 8, left, 8);
+                if (food != null) {
+                    out.add(tip("protein_food", Scope.DAY, Tone.NUDGE, 60, variant, suggestion(left, food,
+                            food.protein100())));
+                } else {
+                    out.add(tip("protein_left", Scope.DAY, Tone.NUDGE, 60, variant, Map.of("left", Math.round(left))));
+                }
             }
         }
-        if (d != null && d.full() && dayOver && d.target().fiber() > 0) {
+        if (judge && (dayOver || now != null) && d.target().fiber() > 0) {
             double left = d.target().fiber() - d.fiber();
-            if (d.fiber() < d.target().fiber() * 0.5 && left >= 8) {
-                out.add(tip("fiber_left", Scope.DAY, Tone.NUDGE, 45, variant, Map.of("left", Math.round(left))));
+            double share = now == null ? 0.5 : expected * 0.6;
+            if (d.fiber() < d.target().fiber() * share && left >= 8) {
+                var food = pick(c.foods(), Candidate::fiber100, 2.5, left, 3);
+                if (food != null) {
+                    out.add(tip("fiber_food", Scope.DAY, Tone.NUDGE, 45, variant, suggestion(left, food,
+                            food.fiber100())));
+                } else {
+                    out.add(tip("fiber_left", Scope.DAY, Tone.NUDGE, 45, variant, Map.of("left", Math.round(left))));
+                }
             }
+        }
+        if (d != null && now != null && !d.logged() && !now.isBefore(LocalTime.of(9, 0))) {
+            out.add(tip("start_day", Scope.DAY, Tone.NUDGE, 15, variant, Map.of()));
         }
 
         // Week tips.
@@ -184,6 +209,39 @@ public final class TipEngine {
             out.add(tip("water_low", Scope.WEEK, Tone.NUDGE, 28, variant,
                     Map.of("avg", avg.waterMl(), "target", t.waterMl())));
         }
+    }
+
+    /**
+     * The food whose usual portion gives the most of a nutrient towards {@code left} (at least {@code minGain}),
+     * among those with at least {@code min100} per 100 g.
+     */
+    static Candidate pick(List<Candidate> foods, java.util.function.ToDoubleFunction<Candidate> per100, double min100,
+            double left, double minGain) {
+        Candidate best = null;
+        double bestScore = 0;
+        for (Candidate f : foods == null ? List.<Candidate>of() : foods) {
+            double v = per100.applyAsDouble(f);
+            if (v < min100 || f.grams() <= 0) {
+                continue;
+            }
+            double gain = v * f.grams() / 100;
+            double score = Math.min(gain, left);
+            if (gain >= minGain && score > bestScore) {
+                best = f;
+                bestScore = score;
+            }
+        }
+        return best;
+    }
+
+    private static Map<String, Object> suggestion(double left, Candidate f, double per100) {
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("left", Math.round(left));
+        p.put("food", f.name());
+        p.put("foodId", f.foodId().toString());
+        p.put("grams", Math.round(f.grams()));
+        p.put("gain", Math.round(per100 * f.grams() / 100));
+        return p;
     }
 
     private static Tip tip(String key, Scope scope, Tone tone, int priority, String variant,

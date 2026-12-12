@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { useAiStatus, useDay, useDeleteMeal, useEditEntry, useLastMeal, useMe, useProfiles, useRepeatMeal, useStats, useTips } from "../api/hooks";
+import { useAddMeal, useAiStatus, useDay, useDeleteMeal, useEditEntry, useLastMeal, useMe, useProfiles, useRepeatMeal, useStats, useTips } from "../api/hooks";
 import type { Amounts, DayView, Entry, MealSlot, Profile } from "../api/types";
 import { Icon } from "../components/Icon";
 import { MacroBar } from "../components/MacroBar";
@@ -16,9 +16,9 @@ import { WeekStrip } from "../components/WeekStrip";
 import { dayLabel, int, isoDay, num, t } from "../i18n";
 import type { MessageKey } from "../i18n/ru";
 import { addDays } from "../lib/chart";
-import { hhmm, mealLook, mealName } from "../lib/meals";
+import { guessMeal, hhmm, mealLook, mealName } from "../lib/meals";
 import { useSelectedProfile } from "../lib/selected";
-import { dismissTip, tipOfDay, visibleTips } from "../lib/tips";
+import { dismissTip, tipFood, tipOfDay, visibleTips } from "../lib/tips";
 
 export function Today() {
   const { data: me } = useMe();
@@ -85,12 +85,31 @@ function DayCard({ profile, day, today }: { profile: Profile; day: string; today
   // Entries deleted a moment ago: hidden at once, deleted for real when the undo toast is gone.
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const del = useDeleteMeal();
+  const add = useAddMeal(profile.id);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   // A teen looking at their own diary sees what the parents chose (docs/research.md 10.5).
   const hideNumbers = profile.teen && profile.me && profile.teenView !== "FULL";
   if (!data) return <DaySkeleton />;
   const view: DayView = { ...data, entries: data.entries.filter((e) => !hidden.has(e.id)) };
-  const tip = tipOfDay(visibleTips(profile.id, tips ?? []));
+  // On an empty day the card below already invites to start.
+  const tip = tipOfDay(visibleTips(profile.id, tips ?? []).filter((x) => !(x.key === "start_day" && view.entries.length === 0)));
+  const food = tip && profile.editable && day === today ? tipFood(tip) : null;
+
+  function addTipFood() {
+    if (!food) return;
+    const meal = food.meal && view.meals.some((m) => m.key === food.meal) ? food.meal : guessMeal(view.meals) ?? view.meals[0]?.key;
+    if (!meal) return;
+    add.mutate(
+      { day, meal, items: [{ foodId: food.foodId, grams: food.grams }] },
+      {
+        onSuccess: () => {
+          toast(t("tip.added", { food: food.food }));
+          // Done: the advice is followed; the next one comes with the next hour.
+          if (tip) dismissTip(profile.id, tip);
+        },
+      },
+    );
+  }
 
   function remove(entry: Entry) {
     setHidden((h) => new Set(h).add(entry.id));
@@ -116,9 +135,10 @@ function DayCard({ profile, day, today }: { profile: Profile; day: string; today
         <TipCard
           tip={tip}
           onDismiss={() => {
-            dismissTip(profile.id, tip.key);
+            dismissTip(profile.id, tip);
             rerender((x) => x + 1);
           }}
+          action={food ? { label: t("tip.add", { food: food.food, grams: food.grams }), run: addTipFood, busy: add.isPending } : undefined}
         />
       )}
       {empty && profile.editable && <EmptyDay day={day} />}
