@@ -61,7 +61,7 @@ public class AiAdminController {
     }
 
     private static void admin(AuthUser user) {
-        if (!user.isAdmin()) {
+        if (!user.owner()) {
             throw ApiException.forbidden();
         }
     }

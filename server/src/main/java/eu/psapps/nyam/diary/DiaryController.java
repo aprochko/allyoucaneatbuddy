@@ -88,8 +88,8 @@ public class DiaryController {
     }
 
     @GetMapping("/api/profiles/{profileId}/days/{day}")
-    public DayView day(@PathVariable UUID profileId, @PathVariable LocalDate day) {
-        Profile p = access.read(profileId);
+    public DayView day(@AuthenticationPrincipal AuthUser user, @PathVariable UUID profileId, @PathVariable LocalDate day) {
+        Profile p = access.read(user, profileId);
         var entries = diary.day(profileId, day);
         Amounts totals = entries.stream().flatMap(e -> e.items().stream()).map(DiaryRepository.Item::amounts)
                 .reduce(Amounts.ZERO, Amounts::plus);
@@ -110,7 +110,7 @@ public class DiaryController {
 
     private Food food(ItemInput item, AuthUser user) {
         if (item.foodId() != null) {
-            return foods.findById(item.foodId()).orElseThrow(() -> ApiException.bad("unknown_food"));
+            return foods.findById(item.foodId(), user.familyId()).orElseThrow(() -> ApiException.bad("unknown_food"));
         }
         Estimate e = item.estimate();
         if (e == null) {
@@ -120,7 +120,7 @@ public class DiaryController {
         return foods.findAiByName(name).orElseGet(() -> {
             Food f = new Food(null, "AI", name, null, null, e.kcal(), e.protein(), e.fat(), e.carbs(), e.sugar(),
                     e.fiber(), e.salt(), java.util.Map.of());
-            return foods.findById(foods.insert(f, user.id())).orElseThrow();
+            return foods.findById(foods.insert(f, user)).orElseThrow();
         });
     }
 
@@ -142,7 +142,7 @@ public class DiaryController {
             Food food = food(item, user);
             diary.insertItem(entry, position++, food.id(), food.name(), item.grams(), Amounts.of(food, item.grams()));
         }
-        return day(profileId, day);
+        return day(user, profileId, day);
     }
 
     @PutMapping("/api/meals/{entryId}/items/{itemId}")
@@ -176,7 +176,7 @@ public class DiaryController {
             @PathVariable UUID id) {
         var p = photos.find(id).orElseThrow(ApiException::notFound);
         if (p.entryId() != null) {
-            access.read(diary.profileOfEntry(p.entryId()).orElseThrow(ApiException::notFound));
+            access.read(user, diary.profileOfEntry(p.entryId()).orElseThrow(ApiException::notFound));
         } else if (!user.id().equals(p.createdBy())) {
             throw ApiException.notFound();
         }

@@ -182,7 +182,7 @@ public class TipAdvisor {
         }
         // The profile's own view (or a parent's for a child): weight is not part of the question anyway.
         var viewer = new AuthUser(p.userId() == null ? new UUID(0, 0) : p.userId(), "advice", "advice", Role.MEMBER,
-                null);
+                null, profiles.familyOf(p.id()).orElseThrow(), false);
         StatsView.Day today = stats.stats(viewer, p, day, day).days().get(0);
         List<MealSlot> meals = slots.active(p.id());
         var foods = repo.tipFoods(p.id(), day.minusDays(60));

@@ -67,12 +67,12 @@ public class AssistantController {
 
     @PostMapping("/api/profiles/{id}/assistant")
     public Reply ask(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id, @Valid @RequestBody AskInput in) {
-        Profile p = access.read(id);
+        Profile p = access.read(user, id);
         if (!in.messages().getLast().fromPerson()) {
             throw ApiException.bad("assistant_last_turn");
         }
         boolean canEdit = user.isAdmin() || user.id().equals(p.userId());
-        var day = diary.day(id, in.day());
+        var day = diary.day(user, id, in.day());
         var refs = refs(day.entries());
         var week = stats.stats(user, p, in.day().minusDays(6), in.day());
         var audience = ReviewController.audience(user, p, in.day());

@@ -68,7 +68,7 @@ public class StatsController {
         if (days < 1 || days > 366) {
             throw ApiException.bad("days_range");
         }
-        Profile p = access.read(id);
+        Profile p = access.read(user, id);
         LocalDate end = to == null ? stats.today() : to;
         return stats.stats(user, p, end.minusDays(days - 1), end);
     }
@@ -76,7 +76,7 @@ public class StatsController {
     @GetMapping("/api/profiles/{id}/tips")
     public List<TipEngine.Tip> tips(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id,
             @RequestParam(required = false) LocalDate day) {
-        Profile p = access.read(id);
+        Profile p = access.read(user, id);
         LocalDate d = day == null ? stats.today() : day;
         return advisor.with(user, p, d, stats.tips(user, p, d));
     }
@@ -104,7 +104,7 @@ public class StatsController {
     @GetMapping("/api/profiles/{id}/weights")
     public List<StatsView.Weight> weights(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id,
             @RequestParam(defaultValue = "365") int days) {
-        Profile p = access.read(id);
+        Profile p = access.read(user, id);
         if (StatsService.weightHidden(user, p, stats.today())) {
             return List.of();
         }
@@ -149,7 +149,7 @@ public class StatsController {
 
     @GetMapping("/api/profiles/{id}/water/{day}")
     public WaterView water(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id, @PathVariable LocalDate day) {
-        Profile p = access.read(id);
+        Profile p = access.read(user, id);
         int ml = jdbc.sql("SELECT coalesce(sum(ml), 0) FROM water_log WHERE profile_id = ? AND drunk_on = ?")
                 .params(id, day).query(Integer.class).single();
         var s = stats.stats(user, p, day, day);
@@ -161,7 +161,7 @@ public class StatsController {
     public List<Member> overview(@AuthenticationPrincipal AuthUser user, @RequestParam(required = false) LocalDate day) {
         LocalDate d = day == null ? stats.today() : day;
         List<Member> out = new ArrayList<>();
-        for (Profile p : profiles.findAll()) {
+        for (Profile p : profiles.findAll(user.familyId())) {
             StatsView week = stats.stats(user, p, d.minusDays(6), d);
             var today = week.days().get(week.days().size() - 1);
             var tips = advisor.with(user, p, d, stats.tips(user, p, d));

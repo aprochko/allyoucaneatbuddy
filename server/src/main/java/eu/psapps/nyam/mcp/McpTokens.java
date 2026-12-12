@@ -61,9 +61,10 @@ public class McpTokens {
     }
 
     /** Everyone's tokens, for admins. */
-    public List<OwnedToken> listAll() {
+    public List<OwnedToken> listAll(UUID familyId) {
         return jdbc.sql("SELECT t.id, t.label, t.created_at, t.last_used_at, t.user_id, u.display_name "
-                        + "FROM mcp_tokens t JOIN users u ON u.id = t.user_id ORDER BY u.display_name, t.created_at DESC")
+                        + "FROM mcp_tokens t JOIN users u ON u.id = t.user_id WHERE u.family_id = ? ORDER BY u.display_name, t.created_at DESC")
+                .param(familyId)
                 .query((rs, i) -> new OwnedToken(rs.getObject("id", UUID.class), rs.getString("label"),
                         rs.getTimestamp("created_at").toInstant(),
                         rs.getTimestamp("last_used_at") == null ? null : rs.getTimestamp("last_used_at").toInstant(),
@@ -72,15 +73,17 @@ public class McpTokens {
     }
 
     /** Admins revoke anyone's token. */
-    public boolean revokeAny(UUID id) {
-        return jdbc.sql("DELETE FROM mcp_tokens WHERE id = ?").param(id).update() > 0;
+    public boolean revokeAny(UUID familyId, UUID id) {
+        return jdbc.sql("DELETE FROM mcp_tokens t USING users u WHERE t.id = ? AND u.id = t.user_id AND u.family_id = ?")
+                .params(id, familyId).update() > 0;
     }
 
     public boolean revoke(UUID userId, UUID id) {
         return jdbc.sql("DELETE FROM mcp_tokens WHERE id = ? AND user_id = ?").params(id, userId).update() > 0;
     }
 
-    private record Row(UUID tokenId, Instant lastUsed, UUID userId, String login, String name, Role role) {}
+    private record Row(UUID tokenId, Instant lastUsed, UUID userId, String login, String name, Role role, UUID familyId,
+            boolean owner) {}
 
     public Optional<AuthUser> authenticate(String token) {
         if (token == null || !token.startsWith(PREFIX) || token.length() > 128) {
@@ -88,20 +91,21 @@ public class McpTokens {
         }
         Instant now = Instant.now();
         return jdbc.sql("""
-                        SELECT t.id, t.last_used_at, u.id AS uid, u.login, u.display_name, u.role
+                        SELECT t.id, t.last_used_at, u.id AS uid, u.login, u.display_name, u.role, u.family_id, u.owner
                         FROM mcp_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?""")
                 .param(hash(token))
                 .query((rs, i) -> new Row(rs.getObject("id", UUID.class),
                         rs.getTimestamp("last_used_at") == null ? null : rs.getTimestamp("last_used_at").toInstant(),
                         rs.getObject("uid", UUID.class), rs.getString("login"), rs.getString("display_name"),
-                        Role.valueOf(rs.getString("role"))))
+                        Role.valueOf(rs.getString("role")), rs.getObject("family_id", UUID.class), rs.getBoolean("owner")))
                 .optional()
                 .map(r -> {
                     if (r.lastUsed() == null || r.lastUsed().plus(TOUCH_EVERY).isBefore(now)) {
                         jdbc.sql("UPDATE mcp_tokens SET last_used_at = ? WHERE id = ?")
                                 .params(Timestamp.from(now), r.tokenId()).update();
                     }
-                    return new AuthUser(r.userId(), r.login(), r.name(), r.role(), null);
+                    return new AuthUser(r.userId(), r.login(), r.name(), r.role(), null, r.familyId(),
+                            r.owner());
                 });
     }
 

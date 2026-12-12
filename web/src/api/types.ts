@@ -21,6 +21,11 @@ export interface Me {
   role: Role;
   /** The signed-in person's own profile; null until the first-start questionnaire. */
   profileId: string | null;
+  /** The family's name: each family on the server sees only its own people and foods. */
+  family: string;
+  familyId: string;
+  /** Runs the server: AI model and usage, families. */
+  owner: boolean;
 }
 
 export interface Profile {

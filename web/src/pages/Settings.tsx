@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api/client";
 import { Link } from "react-router";
-import { useAiSettings, useAiStatus, useAdminIssueMcpToken, useAdminMcpTokens, useAdminRevokeMcpToken, useAdminUsers, useAiUsage, useIssueMcpToken, useMcpTokens, useMe, useRevokeMcpToken, useSetAiModel, type McpToken } from "../api/hooks";
+import { useAiSettings, useAiStatus, useAdminIssueMcpToken, useAdminMcpTokens, useAdminRevokeMcpToken, useAdminUsers, useAiUsage, useCreateFamily, useDeleteFamily, useFamilies, useIssueMcpToken, useMcpTokens, useMe, useRevokeMcpToken, useSetAiModel, type McpToken } from "../api/hooks";
 import { Icon } from "../components/Icon";
 import { Card, Screen } from "../components/Screen";
 import { t } from "../i18n";
@@ -33,6 +33,7 @@ export function Settings() {
           <Icon name="right" size={20} className="text-ink-3" />
         </Link>
         <AndroidCard />
+        <FamiliesCard />
         <AiModelCard />
         <AiUsageCard />
         <AssistantsCard />
@@ -118,6 +119,72 @@ const MODEL_NAMES: Record<string, string> = {
 };
 
 /** For admins: which Claude model recognizes food, reviews weeks and answers in the chat. */
+/** For the server's owner: families kept apart on this server, each started with its parent. */
+function FamiliesCard() {
+  const { data: me } = useMe();
+  const owner = !!me?.owner;
+  const { data: list } = useFamilies(owner);
+  const create = useCreateFamily();
+  const remove = useDeleteFamily();
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ name: "", adminName: "", login: "", password: "" });
+  const [err, setErr] = useState<string | null>(null);
+  if (!owner) return null;
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    try {
+      await create.mutateAsync({ ...f, name: f.name.trim(), adminName: f.adminName.trim(), login: f.login.trim() });
+      setF({ name: "", adminName: "", login: "", password: "" });
+      setOpen(false);
+    } catch (x) {
+      setErr(x instanceof ApiError && x.code === "login_taken" ? t("families.loginTaken") : t("families.failed"));
+    }
+  };
+  return (
+    <Card className="space-y-3">
+      <div>
+        <h2 className="text-lg font-bold">{t("families.title")}</h2>
+        <p className="text-[13px] font-medium text-ink-2">{t("families.hint")}</p>
+      </div>
+      <ul className="divide-y divide-line">
+        {(list ?? []).map((x) => (
+          <li key={x.id} className="flex items-center justify-between gap-3 py-2.5">
+            <span className="min-w-0">
+              <span className="block truncate font-semibold">
+                {x.name}
+                {x.id === me?.familyId && <span className="font-medium text-ink-2"> · {t("families.yours")}</span>}
+              </span>
+              <span className="block text-xs text-ink-3">{t("families.counts", { people: x.people, profiles: x.profiles })}</span>
+            </span>
+            {x.id !== me?.familyId && (
+              <button
+                className="shrink-0 rounded-full bg-danger/10 px-3 py-1.5 text-sm font-semibold text-danger"
+                disabled={remove.isPending}
+                onClick={() => confirm(t("families.deleteAsk", { name: x.name })) && remove.mutate(x.id)}
+              >
+                {t("families.delete")}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {open ? (
+        <form onSubmit={submit} className="space-y-2">
+          <input className="field w-full" required maxLength={60} placeholder={t("families.name")} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          <input className="field w-full" required maxLength={60} placeholder={t("families.adminName")} value={f.adminName} onChange={(e) => setF({ ...f, adminName: e.target.value })} />
+          <input className="field w-full" required pattern="[a-zA-Z0-9._\-]{2,32}" autoComplete="off" placeholder={t("families.login")} value={f.login} onChange={(e) => setF({ ...f, login: e.target.value })} />
+          <input className="field w-full" required minLength={8} type="password" autoComplete="new-password" placeholder={t("families.password")} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+          {err && <p className="text-sm font-semibold text-danger">{err}</p>}
+          <button className="btn w-full" disabled={create.isPending}>{t("families.create")}</button>
+        </form>
+      ) : (
+        <button className="btn w-full" onClick={() => setOpen(true)}>{t("families.add")}</button>
+      )}
+    </Card>
+  );
+}
+
 /** Tokens for assistants (ps:link, Claude): the address with the token is shown once, when made. */
 function AssistantsCard() {
   const { data: me } = useMe();
@@ -240,7 +307,7 @@ function AndroidCard() {
 /** For the admin: what the AI was used for and what it cost, per person; requests Claude found off topic. */
 function AiUsageCard() {
   const { data: me } = useMe();
-  const admin = me?.role === "ADMIN";
+  const admin = !!me?.owner;
   const [days, setDays] = useState(30);
   const { data: r } = useAiUsage(admin, days);
   if (!admin || !r) return null;
@@ -308,7 +375,7 @@ function featureName(f: string): string {
 function AiModelCard() {
   const { data: me } = useMe();
   const { data: ai } = useAiStatus();
-  const admin = me?.role === "ADMIN" && !!ai?.enabled;
+  const admin = !!me?.owner && !!ai?.enabled;
   const { data: s } = useAiSettings(admin);
   const set = useSetAiModel();
   if (!admin || !s) return null;

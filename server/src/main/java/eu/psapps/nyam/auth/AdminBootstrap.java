@@ -1,5 +1,7 @@
 package eu.psapps.nyam.auth;
 
+import java.util.UUID;
+
 import eu.psapps.nyam.config.NyamProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,8 +19,11 @@ public class AdminBootstrap implements ApplicationRunner {
     private final UserRepository users;
     private final PasswordEncoder encoder;
     private final NyamProperties props;
+    private final FamilyRepository families;
 
-    public AdminBootstrap(UserRepository users, PasswordEncoder encoder, NyamProperties props) {
+    public AdminBootstrap(UserRepository users, PasswordEncoder encoder, NyamProperties props,
+            FamilyRepository families) {
+        this.families = families;
         this.users = users;
         this.encoder = encoder;
         this.props = props;
@@ -30,7 +35,9 @@ public class AdminBootstrap implements ApplicationRunner {
         if (users.any() || admin.password() == null || admin.password().isBlank()) {
             return;
         }
-        users.create(admin.login(), encoder.encode(admin.password()), admin.name(), Role.ADMIN);
+        UUID family = families.create("Семья");
+        UUID id = users.create(admin.login(), encoder.encode(admin.password()), admin.name(), Role.ADMIN, family);
+        users.setOwner(id, true);
         log.info("Created admin user '{}'", admin.login());
     }
 }

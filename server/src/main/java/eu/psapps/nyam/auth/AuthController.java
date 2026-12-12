@@ -30,7 +30,8 @@ public class AuthController {
     public record Session(String token, Me user) {}
 
     /** {@code profileId}: the signed-in person's own profile; null until they have told the app about themselves. */
-    public record Me(UUID id, String login, String name, Role role, UUID profileId) {}
+    public record Me(UUID id, String login, String name, Role role, UUID profileId, String family,
+            UUID familyId, boolean owner) {}
 
     public record PasswordChange(@NotBlank String current, @NotBlank @Size(min = 8, max = 200) String next) {}
 
@@ -40,9 +41,11 @@ public class AuthController {
     private final LoginThrottle throttle;
     private final NyamProperties props;
     private final ProfileRepository profiles;
+    private final FamilyRepository families;
 
     public AuthController(UserRepository users, TokenService tokens, PasswordEncoder encoder, LoginThrottle throttle,
-            NyamProperties props, ProfileRepository profiles) {
+            NyamProperties props, ProfileRepository profiles, FamilyRepository families) {
+        this.families = families;
         this.profiles = profiles;
         this.users = users;
         this.tokens = tokens;
@@ -66,7 +69,7 @@ public class AuthController {
         throttle.succeeded(key);
         String token = tokens.issue(user.id(), req.device());
         response.addHeader(HttpHeaders.SET_COOKIE, cookie(token, props.auth().tokenTtl()).toString());
-        return new Session(token, me(user.id(), user.login(), user.displayName(), user.role()));
+        return new Session(token, me(user));
     }
 
     @PostMapping("/logout")
@@ -80,11 +83,13 @@ public class AuthController {
     @GetMapping("/me")
     public Me me(@AuthenticationPrincipal AuthUser user) {
         var u = users.findById(user.id()).orElseThrow(ApiException::notFound);
-        return me(u.id(), u.login(), u.displayName(), u.role());
+        return me(u);
     }
 
-    private Me me(UUID id, String login, String name, Role role) {
-        return new Me(id, login, name, role, profiles.findByUser(id).map(p -> p.id()).orElse(null));
+    private Me me(UserRepository.User u) {
+        return new Me(u.id(), u.login(), u.displayName(), u.role(),
+                profiles.findByUser(u.id()).map(p -> p.id()).orElse(null), families.name(u.familyId()).orElse(""), u.familyId(),
+                u.owner());
     }
 
     @PostMapping("/password")

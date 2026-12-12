@@ -13,7 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 class McpProtocolTest {
 
     private final McpController mcp = new McpController(null, null, JsonMapper.builder().build());
-    private final AuthUser user = new AuthUser(UUID.randomUUID(), "a", "A", Role.ADMIN, null);
+    private final AuthUser user = new AuthUser(UUID.randomUUID(), "a", "A", Role.ADMIN, null, UUID.randomUUID(), true);
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> result(Map<String, Object> answer) {

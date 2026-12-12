@@ -53,7 +53,7 @@ public class ReviewController {
 
     @GetMapping("/api/profiles/{id}/review")
     public ResponseEntity<ReviewView> get(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
-        Profile p = access.read(id);
+        Profile p = access.read(user, id);
         LocalDate end = stats.today().minusDays(1);
         return cached(id, end, audience(user, p, end)).map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
@@ -61,7 +61,7 @@ public class ReviewController {
 
     @PostMapping("/api/profiles/{id}/review")
     public ReviewView create(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
-        Profile p = access.read(id);
+        Profile p = access.read(user, id);
         LocalDate end = stats.today().minusDays(1);
         var audience = audience(user, p, end);
         var existing = cached(id, end, audience);

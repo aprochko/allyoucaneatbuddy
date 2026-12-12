@@ -52,9 +52,9 @@ public class QuickController {
 
     /** Foods logged in that meal over 60 days, most often first, then most recent. */
     @GetMapping("/api/profiles/{id}/frequent")
-    public List<Frequent> frequent(@PathVariable UUID id, @RequestParam(required = false) String meal,
+    public List<Frequent> frequent(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id, @RequestParam(required = false) String meal,
             @RequestParam(defaultValue = "12") int limit) {
-        access.read(id);
+        access.read(user, id);
         LocalDate since = LocalDate.now(props.zone()).minusDays(60);
         return jdbc.sql("""
                         SELECT DISTINCT ON (i.food_id) i.food_id, i.name, i.grams, i.kcal,
@@ -76,9 +76,9 @@ public class QuickController {
     }
 
     @GetMapping("/api/profiles/{id}/last-meal")
-    public ResponseEntity<LastMeal> lastMeal(@PathVariable UUID id, @RequestParam String meal,
+    public ResponseEntity<LastMeal> lastMeal(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id, @RequestParam String meal,
             @RequestParam LocalDate before) {
-        access.read(id);
+        access.read(user, id);
         LocalDate day = jdbc.sql("SELECT max(eaten_on) FROM meal_entries WHERE profile_id = ? AND meal = ? "
                         + "AND eaten_on < ? AND eaten_on >= ?")
                 .params(id, meal, before, before.minusDays(14)).query(LocalDate.class).optional().orElse(null);

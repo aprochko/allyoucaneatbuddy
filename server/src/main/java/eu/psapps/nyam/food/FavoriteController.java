@@ -36,8 +36,8 @@ public class FavoriteController {
     }
 
     @GetMapping("/api/profiles/{id}/favorites")
-    public List<Favorite> list(@PathVariable UUID id) {
-        access.read(id);
+    public List<Favorite> list(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
+        access.read(user, id);
         record Row(UUID foodId, double grams, boolean dish) {}
         var rows = jdbc.sql("""
                         SELECT f.food_id, f.grams, d.food_id IS NOT NULL AS dish
@@ -57,12 +57,12 @@ public class FavoriteController {
     public List<Favorite> put(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id,
             @PathVariable UUID foodId, @Valid @RequestBody FavoriteInput in) {
         access.write(user, id);
-        foods.findById(foodId).orElseThrow(ApiException::notFound);
+        foods.findById(foodId, user.familyId()).orElseThrow(ApiException::notFound);
         jdbc.sql("""
                         INSERT INTO favorites (profile_id, food_id, grams) VALUES (?, ?, ?)
                         ON CONFLICT (profile_id, food_id) DO UPDATE SET grams = EXCLUDED.grams""")
                 .params(id, foodId, in.grams()).update();
-        return list(id);
+        return list(user, id);
     }
 
     @DeleteMapping("/api/profiles/{id}/favorites/{foodId}")
@@ -70,6 +70,6 @@ public class FavoriteController {
             @PathVariable UUID foodId) {
         access.write(user, id);
         jdbc.sql("DELETE FROM favorites WHERE profile_id = ? AND food_id = ?").params(id, foodId).update();
-        return list(id);
+        return list(user, id);
     }
 }

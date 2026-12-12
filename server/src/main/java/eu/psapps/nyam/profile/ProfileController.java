@@ -106,13 +106,13 @@ public class ProfileController {
     @GetMapping
     public List<ProfileView> list(@AuthenticationPrincipal AuthUser user) {
         LocalDate today = LocalDate.now(props.zone());
-        var byId = users.findAll().stream().collect(Collectors.toMap(UserRepository.User::id, Function.identity()));
-        return profiles.findAll().stream().map(p -> view(p, user, today, byId)).toList();
+        var byId = users.findAll(user.familyId()).stream().collect(Collectors.toMap(UserRepository.User::id, Function.identity()));
+        return profiles.findAll(user.familyId()).stream().map(p -> view(p, user, today, byId)).toList();
     }
 
     @GetMapping("/{id}")
     public ProfileView get(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
-        Profile p = access.read(id);
+        Profile p = access.read(user, id);
         var linked = p.userId() == null ? Map.<UUID, UserRepository.User>of()
                 : users.findById(p.userId()).map(u -> Map.of(u.id(), u)).orElse(Map.of());
         return view(p, user, LocalDate.now(props.zone()), linked);
@@ -131,7 +131,7 @@ public class ProfileController {
         } else if (!user.isAdmin()) {
             throw ApiException.forbidden();
         }
-        UUID id = profiles.insert(in.toProfile(null, userId));
+        UUID id = profiles.insert(in.toProfile(null, userId), user.familyId());
         LocalDate today = LocalDate.now(props.zone());
         var g = in.goal() == null ? new GoalController.GoalInput(Goal.MAINTAIN, null, null, null, null) : in.goal();
         goals.save(id, today, g.goal(), g.pace() == null ? Pace.NORMAL : g.pace(),
@@ -191,7 +191,8 @@ public class ProfileController {
             if (users.findByLogin(in.login()).isPresent()) {
                 throw new ApiException(HttpStatus.CONFLICT, "login_taken");
             }
-            profiles.setUser(id, users.create(in.login(), encoder.encode(in.password()), p.name(), role));
+            profiles.setUser(id, users.create(in.login(), encoder.encode(in.password()), p.name(), role,
+                    user.familyId()));
         } else {
             if (user.id().equals(p.userId()) && !in.parent()) {
                 throw ApiException.bad("cannot_demote_self");
@@ -221,8 +222,8 @@ public class ProfileController {
     }
 
     @GetMapping("/{id}/targets")
-    public DailyTargets targets(@PathVariable UUID id, @RequestParam(required = false) LocalDate day) {
-        Profile p = access.read(id);
+    public DailyTargets targets(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id, @RequestParam(required = false) LocalDate day) {
+        Profile p = access.read(user, id);
         return targets.on(p, day == null ? LocalDate.now(props.zone()) : day);
     }
 
@@ -230,7 +231,7 @@ public class ProfileController {
         if (!user.isAdmin()) {
             throw ApiException.forbidden();
         }
-        return access.read(id);
+        return access.read(user, id);
     }
 
     private static ProfileView view(Profile p, AuthUser user, LocalDate today, Map<UUID, UserRepository.User> users) {

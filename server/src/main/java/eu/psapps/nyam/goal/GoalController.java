@@ -56,8 +56,8 @@ public class GoalController {
     }
 
     @GetMapping("/api/profiles/{id}/goals")
-    public List<PeriodView> periods(@PathVariable UUID id) {
-        Profile p = access.read(id);
+    public List<PeriodView> periods(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
+        Profile p = access.read(user, id);
         LocalDate today = LocalDate.now(props.zone());
         List<PeriodView> out = new ArrayList<>();
         LocalDate nextStart = null;
@@ -87,7 +87,7 @@ public class GoalController {
             @Valid @RequestBody GoalInput in) {
         access.write(user, id);
         save(id, in, user, LocalDate.now(props.zone()));
-        return periods(id);
+        return periods(user, id);
     }
 
     public void save(UUID profileId, GoalInput in, AuthUser user, LocalDate from) {

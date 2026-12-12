@@ -41,22 +41,23 @@ public class UserController {
     }
 
     @GetMapping
-    public List<UserView> list() {
-        return users.findAll().stream().map(u -> new UserView(u.id(), u.login(), u.displayName(), u.role())).toList();
+    public List<UserView> list(@AuthenticationPrincipal AuthUser me) {
+        return users.findAll(me.familyId()).stream().map(u -> new UserView(u.id(), u.login(), u.displayName(), u.role())).toList();
     }
 
     @PostMapping
-    public UserView create(@Valid @RequestBody NewUser req) {
+    public UserView create(@AuthenticationPrincipal AuthUser me, @Valid @RequestBody NewUser req) {
         if (users.findByLogin(req.login()).isPresent()) {
             throw new ApiException(HttpStatus.CONFLICT, "login_taken");
         }
-        UUID id = users.create(req.login(), encoder.encode(req.password()), req.name().strip(), req.role());
+        UUID id = users.create(req.login(), encoder.encode(req.password()), req.name().strip(), req.role(), me.familyId());
         return new UserView(id, req.login(), req.name().strip(), req.role());
     }
 
     @PostMapping("/{id}/password")
-    public void resetPassword(@PathVariable UUID id, @Valid @RequestBody NewPassword req) {
-        users.findById(id).orElseThrow(ApiException::notFound);
+    public void resetPassword(@AuthenticationPrincipal AuthUser me, @PathVariable UUID id,
+            @Valid @RequestBody NewPassword req) {
+        users.findById(id).filter(u -> u.familyId().equals(me.familyId())).orElseThrow(ApiException::notFound);
         users.setPassword(id, encoder.encode(req.password()));
     }
 
@@ -65,6 +66,7 @@ public class UserController {
         if (me.id().equals(id)) {
             throw ApiException.bad("cannot_delete_self");
         }
+        users.findById(id).filter(u -> u.familyId().equals(me.familyId())).orElseThrow(ApiException::notFound);
         users.delete(id);
     }
 }

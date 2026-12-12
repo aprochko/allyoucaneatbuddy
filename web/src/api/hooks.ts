@@ -434,6 +434,35 @@ export function useAdminMcpTokens(enabled: boolean) {
   return useQuery({ queryKey: ["mcp-tokens", "all"], enabled, queryFn: () => api<OwnedMcpToken[]>("/api/admin/mcp-tokens") });
 }
 
+export interface FamilyView {
+  id: string;
+  name: string;
+  createdAt: string;
+  people: number;
+  profiles: number;
+}
+
+export function useFamilies(enabled: boolean) {
+  return useQuery({ queryKey: ["families"], enabled, queryFn: () => api<FamilyView[]>("/api/admin/families") });
+}
+
+export function useCreateFamily() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { name: string; adminName: string; login: string; password: string }) =>
+      api<FamilyView>("/api/admin/families", { method: "POST", body: v }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["families"] }),
+  });
+}
+
+export function useDeleteFamily() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/api/admin/families/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["families"] }),
+  });
+}
+
 export function useAdminUsers(enabled: boolean) {
   return useQuery({ queryKey: ["admin-users"], enabled, queryFn: () => api<UserView[]>("/api/admin/users") });
 }

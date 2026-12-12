@@ -47,16 +47,16 @@ public class FoodController {
     }
 
     @GetMapping
-    public List<Food> search(@RequestParam String q, @RequestParam(defaultValue = "20") int limit) {
+    public List<Food> search(@AuthenticationPrincipal AuthUser user, @RequestParam String q, @RequestParam(defaultValue = "20") int limit) {
         if (q.isBlank()) {
             return List.of();
         }
-        return foods.search(q, Math.clamp(limit, 1, 50));
+        return foods.search(q, Math.clamp(limit, 1, 50), user.familyId());
     }
 
     @GetMapping("/{id}")
-    public Food get(@PathVariable UUID id) {
-        return foods.findById(id).orElseThrow(ApiException::notFound);
+    public Food get(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
+        return foods.findById(id, user.familyId()).orElseThrow(ApiException::notFound);
     }
 
     /**
@@ -74,7 +74,7 @@ public class FoodController {
         if (!c.matches("\\d{6,14}")) {
             throw ApiException.bad("bad_barcode");
         }
-        var known = foods.findByBarcode(c);
+        var known = foods.findByBarcode(c, user.familyId());
         if (known.isPresent()) {
             return new BarcodeView(known.get(), null);
         }
@@ -87,9 +87,9 @@ public class FoodController {
                     : new Hint(product.name(), product.brand()));
         }
         try {
-            return new BarcodeView(get(foods.insert(OpenFoodFacts.food(c, product), user.id())), null);
+            return new BarcodeView(get(user, foods.insert(OpenFoodFacts.food(c, product), user)), null);
         } catch (DuplicateKeyException e) {
-            return new BarcodeView(foods.findByBarcode(c).orElseThrow(ApiException::notFound), null);
+            return new BarcodeView(foods.findByBarcode(c, user.familyId()).orElseThrow(ApiException::notFound), null);
         }
     }
 
@@ -98,7 +98,7 @@ public class FoodController {
         var food = new Food(null, "USER", in.name().strip(), blankToNull(in.brand()), blankToNull(in.barcode()),
                 in.kcal(), in.protein(), in.fat(), in.carbs(), in.sugar(), in.fiber(), in.salt(),
                 in.nutrients() == null ? Map.of() : in.nutrients());
-        return get(foods.insert(food, user.id()));
+        return get(user, foods.insert(food, user));
     }
 
     private static String blankToNull(String s) {

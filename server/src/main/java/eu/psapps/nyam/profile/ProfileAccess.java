@@ -6,7 +6,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 /**
- * A family app: everyone may see every profile; a parent (admin) edits all of them, a member only the profile
+ * Within a family everyone may see every profile of it (other families' profiles do not exist for them); a parent (admin) edits all of them, a member only the profile
  * linked to their own account.
  */
 @Component
@@ -18,12 +18,12 @@ public class ProfileAccess {
         this.profiles = profiles;
     }
 
-    public Profile read(UUID id) {
-        return profiles.findById(id).orElseThrow(ApiException::notFound);
+    public Profile read(AuthUser user, UUID id) {
+        return profiles.findById(id, user.familyId()).orElseThrow(ApiException::notFound);
     }
 
     public Profile write(AuthUser user, UUID id) {
-        Profile p = read(id);
+        Profile p = read(user, id);
         if (!user.isAdmin() && !user.id().equals(p.userId())) {
             throw ApiException.forbidden();
         }

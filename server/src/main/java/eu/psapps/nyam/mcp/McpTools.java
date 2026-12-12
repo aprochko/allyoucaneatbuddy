@@ -195,7 +195,7 @@ public class McpTools {
     public Map<String, Object> form(String tool, AuthUser user) {
         List<Map<String, Object>> people = new ArrayList<>();
         Map<String, Object> mealsBy = new LinkedHashMap<>();
-        for (Profile p : profiles.findAll()) {
+        for (Profile p : profiles.findAll(user.familyId())) {
             if (!editable(user, p)) {
                 continue;
             }
@@ -296,7 +296,7 @@ public class McpTools {
 
     /** The day as data and card; {@code heading} replaces the card's title (after a write). */
     private Result dayResult(Call c, Profile p, LocalDate d, String heading) {
-        var v = diary.day(p.id(), d);
+        var v = diary.day(c.user(), p.id(), d);
         int water = statsApi.water(c.user(), p.id(), d).ml();
         var t = v.targets();
         List<Map<String, Object>> meals = new ArrayList<>();
@@ -414,7 +414,7 @@ public class McpTools {
     private Result search(Call c) {
         String q = requiredString(c.args(), "query");
         int limit = intArg(c.args(), "limit", 10, 1, 30);
-        List<Food> found = foods.search(q, limit);
+        List<Food> found = foods.search(q, limit, c.user().familyId());
         var data = found.stream().map(f -> m("food_id", f.id(), "name", f.name(), "brand", f.brand(),
                 "kcal", r0(f.kcal()), "protein", r1(f.protein()), "fat", r1(f.fat()), "carbs", r1(f.carbs()),
                 "per", "100 g")).toList();
@@ -424,7 +424,7 @@ public class McpTools {
     private Result frequent(Call c) {
         Profile p = profile(c);
         String meal = c.args().get("meal") == null ? null : meal(p, string(c.args(), "meal")).key();
-        var list = quick.frequent(p.id(), meal, 15);
+        var list = quick.frequent(c.user(), p.id(), meal, 15);
         return new Result(m("profile", p.name(), "meal", meal, "foods", list.stream().map(f -> m("food_id",
                 f.foodId(), "name", f.name(), "usual_grams", r0(f.grams()), "kcal", r0(f.kcal()), "times",
                 f.count(), "last_on", f.lastOn())).toList()), null);
@@ -472,7 +472,7 @@ public class McpTools {
                         grams));
             } else if (name != null) {
                 final int at = n;
-                Food f = foods.bestMatch(name, 0.55).orElseThrow(() -> new ToolError("items[" + at + "] «" + name + "»: not in the database. Give kcal, protein, fat, carbs per 100 g "
+                Food f = foods.bestMatch(name, 0.55, c.user().familyId()).orElseThrow(() -> new ToolError("items[" + at + "] «" + name + "»: not in the database. Give kcal, protein, fat, carbs per 100 g "
                         + "(your estimate) or a food_id from search_foods."));
                 items.add(new DiaryController.ItemInput(f.id(), null, grams));
             } else {
@@ -480,10 +480,10 @@ public class McpTools {
             }
         }
         java.time.Instant at = eatenAt(c.args(), d, slot);
-        var before = diary.day(p.id(), d).entries().stream().map(DiaryRepository.Entry::id).toList();
+        var before = diary.day(c.user(), p.id(), d).entries().stream().map(DiaryRepository.Entry::id).toList();
         diary.add(c.user(), p.id(), new DiaryController.EntryInput(d, at, slot.key(), EntrySource.TEXT,
                 cut(string(c.args(), "note"), 500), null, null, items));
-        var after = diary.day(p.id(), d);
+        var after = diary.day(c.user(), p.id(), d);
         var added = after.entries().stream().filter(e -> !before.contains(e.id())).findFirst().orElseThrow();
         double kcal = added.items().stream().mapToDouble(i -> i.amounts().kcal()).sum();
         Result day = dayResult(c, p, d, "Записано в «" + AssistantController.mealName(slot) + "» · " + n(kcal)
@@ -517,7 +517,7 @@ public class McpTools {
 
     private Result move(Call c) {
         UUID entry = uuid(requiredString(c.args(), "entry_id"), "entry_id");
-        Profile p = profileOfEntry(entry);
+        Profile p = profileOfEntry(c, entry);
         MealSlot s = meal(p, requiredString(c.args(), "meal"));
         diary.move(c.user(), entry, new DiaryController.MealInput(s.key()));
         return afterChange(c, entry, "Перенесено в «" + AssistantController.mealName(s) + "»");
@@ -526,7 +526,7 @@ public class McpTools {
     private Result deleteItem(Call c) {
         UUID entry = uuid(requiredString(c.args(), "entry_id"), "entry_id");
         UUID item = uuid(requiredString(c.args(), "item_id"), "item_id");
-        Profile p = profileOfEntry(entry);
+        Profile p = profileOfEntry(c, entry);
         LocalDate d = dayOfEntry(entry);
         diary.deleteItem(c.user(), entry, item);
         return dayResult(c, p, d, "Удалено");
@@ -534,7 +534,7 @@ public class McpTools {
 
     private Result deleteEntry(Call c) {
         UUID entry = uuid(requiredString(c.args(), "entry_id"), "entry_id");
-        Profile p = profileOfEntry(entry);
+        Profile p = profileOfEntry(c, entry);
         LocalDate d = dayOfEntry(entry);
         diary.delete(c.user(), entry);
         return dayResult(c, p, d, "Запись удалена");
@@ -567,7 +567,7 @@ public class McpTools {
     }
 
     private Result afterChange(Call c, UUID entry, String heading) {
-        return dayResult(c, profileOfEntry(entry), dayOfEntry(entry), heading);
+        return dayResult(c, profileOfEntry(c, entry), dayOfEntry(entry), heading);
     }
 
     // ------------------------------------------------------------------------------------------------ resolving
@@ -582,7 +582,7 @@ public class McpTools {
 
     private Profile profile(Call c) {
         String given = string(c.args(), "profile");
-        List<Profile> all = profiles.findAll();
+        List<Profile> all = profiles.findAll(c.user().familyId());
         String names = String.join(", ", all.stream().map(Profile::name).toList());
         if (given == null) {
             return all.stream().filter(p -> c.user().id().equals(p.userId())).findFirst()
@@ -609,9 +609,9 @@ public class McpTools {
         }
     }
 
-    private Profile profileOfEntry(UUID entry) {
+    private Profile profileOfEntry(Call c, UUID entry) {
         UUID id = entries.profileOfEntry(entry).orElseThrow(() -> new ToolError("entry_id: no such entry"));
-        return profiles.findById(id).orElseThrow();
+        return profiles.findById(id, c.user().familyId()).orElseThrow(() -> new ToolError("entry_id: no such entry"));
     }
 
     private LocalDate dayOfEntry(UUID entry) {

@@ -31,8 +31,24 @@ public class ProfileRepository {
                 Profile.TeenView.valueOf(rs.getString("teen_view")), rs.getString("color"));
     }
 
+    /** Every family's profiles: for jobs of the server. */
     public List<Profile> findAll() {
         return jdbc.sql("SELECT " + COLUMNS + " FROM profiles ORDER BY created_at").query(ProfileRepository::map).list();
+    }
+
+    public List<Profile> findAll(UUID familyId) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM profiles WHERE family_id = ? ORDER BY created_at").param(familyId)
+                .query(ProfileRepository::map).list();
+    }
+
+    /** The profile only if it is in the family. */
+    public Optional<Profile> findById(UUID id, UUID familyId) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM profiles WHERE id = ? AND family_id = ?").params(id, familyId)
+                .query(ProfileRepository::map).optional();
+    }
+
+    public Optional<UUID> familyOf(UUID id) {
+        return jdbc.sql("SELECT family_id FROM profiles WHERE id = ?").param(id).query(UUID.class).optional();
     }
 
     public Optional<Profile> findById(UUID id) {
@@ -49,13 +65,13 @@ public class ProfileRepository {
         jdbc.sql("UPDATE profiles SET user_id = ?, updated_at = now() WHERE id = ?").params(userId, id).update();
     }
 
-    public UUID insert(Profile p) {
+    public UUID insert(Profile p, UUID familyId) {
         return jdbc.sql("""
                         INSERT INTO profiles (user_id, name, sex, birth_date, height_cm, weight_kg, base_pal, goal,
-                                              exercise_factor, teen_view, color)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""")
+                                              exercise_factor, teen_view, color, family_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""")
                 .params(p.userId(), p.name(), p.sex().name(), p.birthDate(), p.heightCm(), p.weightKg(), p.basePal(),
-                        p.goal().name(), p.exerciseFactor(), p.teenView().name(), p.color())
+                        p.goal().name(), p.exerciseFactor(), p.teenView().name(), p.color(), familyId)
                 .query(UUID.class).single();
     }
 

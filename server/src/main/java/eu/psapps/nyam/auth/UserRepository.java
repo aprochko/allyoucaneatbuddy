@@ -9,9 +9,10 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class UserRepository {
 
-    public record User(UUID id, String login, String passwordHash, String displayName, Role role) {}
+    public record User(UUID id, String login, String passwordHash, String displayName, Role role, UUID familyId,
+            boolean owner) {}
 
-    private static final String COLUMNS = "id, login, password_hash, display_name, role";
+    private static final String COLUMNS = "id, login, password_hash, display_name, role, family_id, owner";
 
     private final JdbcClient jdbc;
 
@@ -21,7 +22,8 @@ public class UserRepository {
 
     private static User map(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
         return new User(rs.getObject("id", UUID.class), rs.getString("login"), rs.getString("password_hash"),
-                rs.getString("display_name"), Role.valueOf(rs.getString("role")));
+                rs.getString("display_name"), Role.valueOf(rs.getString("role")),
+                rs.getObject("family_id", UUID.class), rs.getBoolean("owner"));
     }
 
     public Optional<User> findByLogin(String login) {
@@ -33,17 +35,23 @@ public class UserRepository {
         return jdbc.sql("SELECT " + COLUMNS + " FROM users WHERE id = ?").param(id).query(UserRepository::map).optional();
     }
 
-    public List<User> findAll() {
-        return jdbc.sql("SELECT " + COLUMNS + " FROM users ORDER BY created_at").query(UserRepository::map).list();
+    public List<User> findAll(UUID familyId) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM users WHERE family_id = ? ORDER BY created_at").param(familyId)
+                .query(UserRepository::map).list();
     }
 
     public boolean any() {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM users)").query(Boolean.class).single();
     }
 
-    public UUID create(String login, String passwordHash, String displayName, Role role) {
-        return jdbc.sql("INSERT INTO users (login, password_hash, display_name, role) VALUES (?, ?, ?, ?) RETURNING id")
-                .params(login, passwordHash, displayName, role.name()).query(UUID.class).single();
+    public UUID create(String login, String passwordHash, String displayName, Role role, UUID familyId) {
+        return jdbc.sql("INSERT INTO users (login, password_hash, display_name, role, family_id) VALUES (?, ?, ?, ?, ?) "
+                        + "RETURNING id")
+                .params(login, passwordHash, displayName, role.name(), familyId).query(UUID.class).single();
+    }
+
+    public void setOwner(UUID id, boolean owner) {
+        jdbc.sql("UPDATE users SET owner = ? WHERE id = ?").params(owner, id).update();
     }
 
     public void setPassword(UUID id, String passwordHash) {

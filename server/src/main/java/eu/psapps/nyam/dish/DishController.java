@@ -62,7 +62,8 @@ public class DishController {
         return jdbc.sql("""
                         SELECT d.food_id, d.ingredients::text AS ingredients, d.cooked_grams, d.portion_g,
                                d.created_by, d.updated_at
-                        FROM dishes d JOIN foods f ON f.id = d.food_id ORDER BY lower(f.name)""")
+                        FROM dishes d JOIN foods f ON f.id = d.food_id WHERE f.family_id = ? ORDER BY lower(f.name)""")
+                .param(user.familyId())
                 .query((rs, i) -> new Row(rs.getObject("food_id", UUID.class), rs.getString("ingredients"),
                         nullableDouble(rs, "cooked_grams"), rs.getDouble("portion_g"),
                         rs.getObject("created_by", UUID.class), rs.getTimestamp("updated_at").toInstant()))
@@ -77,8 +78,8 @@ public class DishController {
     @PostMapping("/api/dishes")
     @Transactional
     public Dish create(@AuthenticationPrincipal AuthUser user, @Valid @RequestBody DishInput in) {
-        var parts = parts(in);
-        UUID id = foods.insert(DishCalculator.per100(in.name().strip(), parts, in.cookedGrams()), user.id());
+        var parts = parts(in, user);
+        UUID id = foods.insert(DishCalculator.per100(in.name().strip(), parts, in.cookedGrams()), user);
         jdbc.sql("INSERT INTO dishes (food_id, ingredients, cooked_grams, portion_g, created_by) "
                         + "VALUES (?, ?::jsonb, ?, ?, ?)")
                 .params(id, json.writeValueAsString(named(in.ingredients(), parts)), in.cookedGrams(),
@@ -92,7 +93,7 @@ public class DishController {
     public Dish update(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id,
             @Valid @RequestBody DishInput in) {
         checkOwner(user, row(id));
-        var parts = parts(in);
+        var parts = parts(in, user);
         foods.update(id, DishCalculator.per100(in.name().strip(), parts, in.cookedGrams()));
         jdbc.sql("UPDATE dishes SET ingredients = ?::jsonb, cooked_grams = ?, portion_g = ?, updated_at = now() "
                         + "WHERE food_id = ?")
@@ -124,7 +125,7 @@ public class DishController {
     }
 
     private Dish view(AuthUser user, Row r) {
-        Food food = foods.findById(r.id()).orElseThrow(ApiException::notFound);
+        Food food = foods.findById(r.id(), user.familyId()).orElseThrow(ApiException::notFound);
         return new Dish(r.id(), food.name(), json.readValue(r.ingredients(), INGREDIENTS), r.cookedGrams(),
                 r.portionGrams(), food, user.isAdmin() || user.id().equals(r.createdBy()), r.updatedAt());
     }
@@ -134,15 +135,16 @@ public class DishController {
         return rs.wasNull() ? null : v;
     }
 
-    private static void checkOwner(AuthUser user, Row r) {
+    private void checkOwner(AuthUser user, Row r) {
+        foods.findById(r.id(), user.familyId()).orElseThrow(ApiException::notFound);
         if (!user.isAdmin() && !user.id().equals(r.createdBy())) {
             throw ApiException.forbidden();
         }
     }
 
-    private List<DishCalculator.Part> parts(DishInput in) {
+    private List<DishCalculator.Part> parts(DishInput in, AuthUser user) {
         var ids = in.ingredients().stream().map(Ingredient::foodId).collect(Collectors.toSet());
-        Map<UUID, Food> byId = foods.findAll(ids).stream().collect(Collectors.toMap(Food::id, Function.identity()));
+        Map<UUID, Food> byId = foods.findAll(ids, user.familyId()).stream().collect(Collectors.toMap(Food::id, Function.identity()));
         if (byId.size() != ids.size()) {
             throw ApiException.bad("unknown_food");
         }

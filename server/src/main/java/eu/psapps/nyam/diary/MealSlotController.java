@@ -37,8 +37,8 @@ public class MealSlotController {
     }
 
     @GetMapping("/api/profiles/{profileId}/meal-slots")
-    public List<MealSlot> list(@PathVariable UUID profileId) {
-        access.read(profileId);
+    public List<MealSlot> list(@AuthenticationPrincipal AuthUser user, @PathVariable UUID profileId) {
+        access.read(user, profileId);
         return slots.active(profileId);
     }
 

@@ -130,7 +130,7 @@ public class AiController {
         List<ItemView> found = (r.items() == null ? List.<Recognition.Item>of() : r.items()).stream()
                 .filter(i -> i.name() != null && !i.name().isBlank() && i.grams() > 0)
                 .map(i -> new ItemView(i.name().strip(), Math.round(i.grams()), clamp(i.confidence()),
-                        foods.bestMatch(i.name(), MATCH).orElse(null),
+                        foods.bestMatch(i.name(), MATCH, user.familyId()).orElse(null),
                         new Estimate(i.kcal100(), i.protein100(), i.fat100(), i.carbs100(), i.sugar100(),
                                 i.fiber100(), i.salt100())))
                 .toList();

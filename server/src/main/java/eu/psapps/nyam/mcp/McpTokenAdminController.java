@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Admins see, make and revoke assistant tokens for everyone in the family. */
+/** A family's admins see, make and revoke assistant tokens for everyone in their family. */
 @RestController
 public class McpTokenAdminController {
 
@@ -35,7 +35,7 @@ public class McpTokenAdminController {
     @GetMapping("/api/admin/mcp-tokens")
     public List<McpTokens.OwnedToken> list(@AuthenticationPrincipal AuthUser user) {
         admin(user);
-        return tokens.listAll();
+        return tokens.listAll(user.familyId());
     }
 
     @PostMapping("/api/admin/mcp-tokens")
@@ -43,7 +43,7 @@ public class McpTokenAdminController {
     public McpTokenController.Issued issue(@AuthenticationPrincipal AuthUser user,
             @Valid @RequestBody AdminTokenInput in) {
         admin(user);
-        if (users.findById(in.userId()).isEmpty()) {
+        if (users.findById(in.userId()).filter(u -> u.familyId().equals(user.familyId())).isEmpty()) {
             throw ApiException.notFound();
         }
         if (tokens.list(in.userId()).size() >= 10) {
@@ -58,7 +58,7 @@ public class McpTokenAdminController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void revoke(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
         admin(user);
-        if (!tokens.revokeAny(id)) {
+        if (!tokens.revokeAny(user.familyId(), id)) {
             throw ApiException.notFound();
         }
     }

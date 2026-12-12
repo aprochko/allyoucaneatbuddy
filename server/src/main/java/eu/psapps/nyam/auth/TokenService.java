@@ -44,7 +44,8 @@ public class TokenService {
         return token;
     }
 
-    private record Row(UUID tokenId, Instant lastUsed, UUID userId, String login, String name, Role role) {}
+    private record Row(UUID tokenId, Instant lastUsed, UUID userId, String login, String name, Role role, UUID familyId,
+            boolean owner) {}
 
     public Optional<AuthUser> authenticate(String token) {
         if (token == null || token.isBlank() || token.length() > 128) {
@@ -52,20 +53,21 @@ public class TokenService {
         }
         Instant now = Instant.now();
         return jdbc.sql("""
-                        SELECT t.id, t.last_used_at, u.id AS uid, u.login, u.display_name, u.role
+                        SELECT t.id, t.last_used_at, u.id AS uid, u.login, u.display_name, u.role, u.family_id, u.owner
                         FROM auth_tokens t JOIN users u ON u.id = t.user_id
                         WHERE t.token_hash = ? AND t.expires_at > now()""")
                 .param(hash(token))
                 .query((rs, i) -> new Row(rs.getObject("id", UUID.class), rs.getTimestamp("last_used_at").toInstant(),
                         rs.getObject("uid", UUID.class), rs.getString("login"), rs.getString("display_name"),
-                        Role.valueOf(rs.getString("role"))))
+                        Role.valueOf(rs.getString("role")), rs.getObject("family_id", UUID.class), rs.getBoolean("owner")))
                 .optional()
                 .map(r -> {
                     if (r.lastUsed().plus(TOUCH_EVERY).isBefore(now)) {
                         jdbc.sql("UPDATE auth_tokens SET last_used_at = ?, expires_at = ? WHERE id = ?")
                                 .params(Timestamp.from(now), Timestamp.from(now.plus(ttl)), r.tokenId()).update();
                     }
-                    return new AuthUser(r.userId(), r.login(), r.name(), r.role(), r.tokenId());
+                    return new AuthUser(r.userId(), r.login(), r.name(), r.role(), r.tokenId(), r.familyId(),
+                            r.owner());
                 });
     }
 

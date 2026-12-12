@@ -19,7 +19,7 @@ public class TipAdminController {
 
     @PostMapping("/api/admin/tips/run")
     public Map<String, Integer> run(@AuthenticationPrincipal AuthUser user) {
-        if (!user.isAdmin()) {
+        if (!user.owner()) {
             throw ApiException.forbidden();
         }
         return Map.of("profiles", advisor.runNow());
