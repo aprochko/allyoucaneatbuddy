@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api/client";
 import { Link } from "react-router";
-import { useAiSettings, useAiStatus, useIssueMcpToken, useMcpTokens, useMe, useRevokeMcpToken, useSetAiModel } from "../api/hooks";
+import { useAiSettings, useAiStatus, useAiUsage, useIssueMcpToken, useMcpTokens, useMe, useRevokeMcpToken, useSetAiModel } from "../api/hooks";
 import { Icon } from "../components/Icon";
 import { Card, Screen } from "../components/Screen";
 import { t } from "../i18n";
@@ -33,6 +33,7 @@ export function Settings() {
           <Icon name="right" size={20} className="text-ink-3" />
         </Link>
         <AiModelCard />
+        <AiUsageCard />
         <AssistantsCard />
         <Card className="space-y-4">
           <h2 className="text-lg font-bold">{t("settings.look")}</h2>
@@ -180,6 +181,77 @@ function AssistantsCard() {
       </div>
     </Card>
   );
+}
+
+const tokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(".", ",")} млн` : n >= 1000 ? `${Math.round(n / 1000)} тыс.` : String(n));
+const usd = (v: number) => `≈ $${v < 10 ? v.toFixed(2) : Math.round(v)}`;
+
+/** For the admin: what the AI was used for and what it cost, per person; requests Claude found off topic. */
+function AiUsageCard() {
+  const { data: me } = useMe();
+  const admin = me?.role === "ADMIN";
+  const [days, setDays] = useState(30);
+  const { data: r } = useAiUsage(admin, days);
+  if (!admin || !r) return null;
+  return (
+    <Card className="space-y-3">
+      <div className="flex items-start gap-3">
+        <div className="flex-1">
+          <h2 className="text-lg font-bold">{t("usage.title")}</h2>
+          <p className="text-[13px] font-medium text-ink-2">{t("usage.hint")}</p>
+        </div>
+        <div className="grid shrink-0 grid-cols-2 gap-1 rounded-full bg-surface-3 p-1">
+          {[7, 30].map((d) => (
+            <button key={d} onClick={() => setDays(d)} className={`rounded-full px-3 py-1.5 text-sm font-bold ${days === d ? "bg-surface text-ink shadow-sm" : "text-ink-2"}`}>
+              {t("usage.days", { n: d })}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-4 gap-2 text-center">
+        {[
+          [String(r.requests), t("usage.requests")],
+          [tokens(r.inputTokens + r.outputTokens), t("usage.tokens")],
+          [usd(r.costUsd), t("usage.cost")],
+          [String(r.offTopic), t("usage.offTopic")],
+        ].map(([v, l], i) => (
+          <div key={l} className="rounded-2xl bg-surface-2 px-1 py-2">
+            <div className="text-[17px] font-extrabold" style={i === 3 && r.offTopic > 0 ? { color: "var(--warn)" } : undefined}>{v}</div>
+            <div className="text-[11px] font-semibold text-ink-3">{l}</div>
+          </div>
+        ))}
+      </div>
+      {r.rows.length === 0 ? (
+        <p className="text-[13px] font-medium text-ink-3">{t("usage.none")}</p>
+      ) : (
+        <div className="divide-y divide-line">
+          {r.rows.map((x) => (
+            <div key={x.userId + x.feature} className="flex items-center gap-3 py-2">
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-bold">{x.name ?? t("usage.server")}</div>
+                <div className="text-xs font-medium text-ink-2">
+                  {featureName(x.feature)}
+                  {" · "}
+                  {t("usage.row", { n: x.requests, tokens: tokens(x.inputTokens + x.outputTokens) })}
+                </div>
+              </div>
+              {x.offTopic > 0 && (
+                <span className="shrink-0 rounded-full px-2 py-0.5 text-xs font-bold" style={{ background: "color-mix(in oklab, var(--warn) 14%, transparent)", color: "var(--warn)" }}>
+                  {t("usage.offTopicN", { n: x.offTopic })}
+                </span>
+              )}
+              <div className="shrink-0 text-sm font-bold tabular-nums">{usd(x.costUsd)}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function featureName(f: string): string {
+  const key = `usage.f.${f}` as MessageKey;
+  return t(key) === key ? f : t(key);
 }
 
 function AiModelCard() {

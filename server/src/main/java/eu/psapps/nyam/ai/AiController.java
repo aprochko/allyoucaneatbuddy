@@ -54,11 +54,11 @@ public class AiController {
     private final PhotoRepository photos;
     private final JsonMapper json;
 
-    private final AiQuota quota;
+    private final AiUsage usage;
 
     public AiController(FoodRecognizer recognizer, FoodRepository foods, PhotoRepository photos, JsonMapper json,
-            AiQuota quota) {
-        this.quota = quota;
+            AiUsage usage) {
+        this.usage = usage;
         this.recognizer = recognizer;
         this.foods = foods;
         this.photos = photos;
@@ -111,7 +111,6 @@ public class AiController {
         if (message == null && fresh.isEmpty()) {
             throw ApiException.bad("nothing_to_recognize");
         }
-        quota.take(user.id());
         for (MultipartFile f : fresh) {
             byte[] data = f.getBytes();
             images.add(new FoodRecognizer.Image(data, f.getContentType()));
@@ -122,9 +121,10 @@ public class AiController {
             throw ApiException.bad("too_many_items");
         }
 
-        Recognition r = recognizer.recognize(images, ask(!images.isEmpty(), earlier, message, fresh.size(), current));
+        String question = ask(!images.isEmpty(), earlier, message, fresh.size(), current);
+        Recognition r = usage.as(user.id(), "recognize", () -> recognizer.recognize(images, question));
         if (r.offTopic()) {
-            quota.offTopic(user.id(), "recognize");
+            usage.offTopic(user.id(), "recognize");
             return new RecognitionView(List.of(), blankToDefault(r.comment()), ids);
         }
         List<ItemView> found = (r.items() == null ? List.<Recognition.Item>of() : r.items()).stream()
@@ -153,8 +153,8 @@ public class AiController {
         if (photo.isEmpty() || type == null || !IMAGE_TYPES.contains(type)) {
             throw ApiException.bad("unsupported_image");
         }
-        quota.take(user.id());
-        Label l = recognizer.readLabel(new FoodRecognizer.Image(photo.getBytes(), type));
+        var image = new FoodRecognizer.Image(photo.getBytes(), type);
+        Label l = usage.as(user.id(), "label", () -> recognizer.readLabel(image));
         return view(l);
     }
 

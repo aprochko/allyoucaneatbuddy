@@ -21,9 +21,22 @@ public class AiAdminController {
     public record ModelInput(String model) {}
 
     private final AiModel models;
+    private final AiUsage usage;
 
-    public AiAdminController(AiModel models) {
+    public AiAdminController(AiModel models, AiUsage usage) {
         this.models = models;
+        this.usage = usage;
+    }
+
+    /** Requests, tokens, approximate cost and off-topic requests per person over the last {@code days} days. */
+    @GetMapping("/api/admin/ai/usage")
+    public AiUsage.Report usage(@AuthenticationPrincipal AuthUser user,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "30") int days) {
+        admin(user);
+        if (days < 1 || days > 366) {
+            throw ApiException.bad("days_range");
+        }
+        return usage.report(days);
     }
 
     @GetMapping("/api/admin/ai")

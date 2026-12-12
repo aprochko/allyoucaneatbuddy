@@ -55,7 +55,11 @@ public class WeekReviewer {
 
     private final eu.psapps.nyam.ai.AiModel model;
 
-    public WeekReviewer(NyamProperties props, eu.psapps.nyam.ai.AiModel model) {
+    private final eu.psapps.nyam.ai.AiUsage usage;
+
+    public WeekReviewer(NyamProperties props, eu.psapps.nyam.ai.AiModel model,
+            eu.psapps.nyam.ai.AiUsage usage) {
+        this.usage = usage;
         this.config = props.ai();
         this.model = model;
     }
@@ -152,6 +156,7 @@ public class WeekReviewer {
         }
         try {
             var response = client().beta().messages().create(params(model.current(), ask));
+            usage.record(response.model().asString(), response.usage());
             var stop = response.stopReason().orElse(null);
             if (BetaStopReason.REFUSAL.equals(stop) || BetaStopReason.MAX_TOKENS.equals(stop)) {
                 throw new ApiException(HttpStatus.BAD_GATEWAY, "ai_failed");

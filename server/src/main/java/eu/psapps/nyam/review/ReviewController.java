@@ -32,8 +32,11 @@ public class ReviewController {
     private final JdbcClient jdbc;
     private final JsonMapper json;
 
+    private final eu.psapps.nyam.ai.AiUsage usage;
+
     public ReviewController(ProfileAccess access, StatsService stats, WeekReviewer reviewer, JdbcClient jdbc,
-            JsonMapper json) {
+            JsonMapper json, eu.psapps.nyam.ai.AiUsage usage) {
+        this.usage = usage;
         this.access = access;
         this.stats = stats;
         this.reviewer = reviewer;
@@ -71,7 +74,8 @@ public class ReviewController {
         }
         var tips = stats.tips(user, p, stats.today()).stream()
                 .filter(t -> t.scope() == eu.psapps.nyam.tips.TipEngine.Scope.WEEK).toList();
-        Review review = reviewer.review(WeekReviewer.ask(week, tips, audience, p.name(), p.ageOn(end)));
+        String question = WeekReviewer.ask(week, tips, audience, p.name(), p.ageOn(end));
+        Review review = usage.as(user.id(), "review", () -> reviewer.review(question));
         jdbc.sql("""
                         INSERT INTO ai_reviews (profile_id, week_end, audience, body) VALUES (?, ?, ?, ?::jsonb)
                         ON CONFLICT (profile_id, week_end, audience) DO NOTHING""")

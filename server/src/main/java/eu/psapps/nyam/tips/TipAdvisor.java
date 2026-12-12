@@ -70,9 +70,11 @@ public class TipAdvisor {
     private final StatsRepository repo;
     private final MealSlotRepository slots;
     private final JdbcClient jdbc;
+    private final eu.psapps.nyam.ai.AiUsage usage;
 
     public TipAdvisor(FoodRecognizer ai, ProfileRepository profiles, StatsService stats, StatsRepository repo,
-            MealSlotRepository slots, JdbcClient jdbc) {
+            MealSlotRepository slots, JdbcClient jdbc, eu.psapps.nyam.ai.AiUsage usage) {
+        this.usage = usage;
         this.ai = ai;
         this.profiles = profiles;
         this.stats = stats;
@@ -184,7 +186,8 @@ public class TipAdvisor {
         StatsView.Day today = stats.stats(viewer, p, day, day).days().get(0);
         List<MealSlot> meals = slots.active(p.id());
         var foods = repo.tipFoods(p.id(), day.minusDays(60));
-        AiTip tip = ai.ask(AiTip.class, SYSTEM, question(p, day, now, today, items, meals, foods));
+        String q = question(p, day, now, today, items, meals, foods);
+        AiTip tip = usage.as(p.userId(), "tips", () -> ai.ask(AiTip.class, SYSTEM, q));
         save(p.id(), day, basis, tip, foods, meals);
         return true;
     }

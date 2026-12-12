@@ -61,7 +61,10 @@ public class FoodRecognizer {
 
     private final eu.psapps.nyam.ai.AiModel model;
 
-    public FoodRecognizer(NyamProperties props, eu.psapps.nyam.ai.AiModel model) {
+    private final AiUsage usage;
+
+    public FoodRecognizer(NyamProperties props, eu.psapps.nyam.ai.AiModel model, AiUsage usage) {
+        this.usage = usage;
         this.config = props.ai();
         this.model = model;
     }
@@ -141,6 +144,7 @@ public class FoodRecognizer {
     private <T> T run(StructuredMessageCreateParams<T> params) {
         try {
             var response = client().beta().messages().create(params);
+            usage.record(response.model().asString(), response.usage());
             var stop = response.stopReason().orElse(null);
             if (BetaStopReason.REFUSAL.equals(stop)) {
                 throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "ai_refused");

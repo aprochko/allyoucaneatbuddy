@@ -370,6 +370,33 @@ export function useAiSettings(enabled: boolean) {
   return useQuery({ queryKey: ["admin-ai"], enabled, queryFn: () => api<AiSettings>("/api/admin/ai") });
 }
 
+export interface AiUsageRow {
+  userId: string;
+  name: string | null;
+  feature: string;
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  offTopic: number;
+  costUsd: number;
+}
+
+export interface AiUsageReport {
+  from: string;
+  to: string;
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  offTopic: number;
+  costUsd: number;
+  rows: AiUsageRow[];
+  days: { day: string; requests: number; inputTokens: number; outputTokens: number; offTopic: number; costUsd: number }[];
+}
+
+export function useAiUsage(enabled: boolean, days: number) {
+  return useQuery({ queryKey: ["admin-ai-usage", days], enabled, queryFn: () => api<AiUsageReport>(`/api/admin/ai/usage?days=${days}`) });
+}
+
 export function useSetAiModel() {
   const qc = useQueryClient();
   return useMutation({

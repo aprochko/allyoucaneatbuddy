@@ -54,7 +54,11 @@ public class Assistant {
 
     private final eu.psapps.nyam.ai.AiModel model;
 
-    public Assistant(NyamProperties props, eu.psapps.nyam.ai.AiModel model) {
+    private final eu.psapps.nyam.ai.AiUsage usage;
+
+    public Assistant(NyamProperties props, eu.psapps.nyam.ai.AiModel model,
+            eu.psapps.nyam.ai.AiUsage usage) {
+        this.usage = usage;
         this.config = props.ai();
         this.model = model;
     }
@@ -87,6 +91,7 @@ public class Assistant {
         }
         try {
             var response = client().beta().messages().create(params(model.current(), context, turns));
+            usage.record(response.model().asString(), response.usage());
             var stop = response.stopReason().orElse(null);
             if (BetaStopReason.REFUSAL.equals(stop) || BetaStopReason.MAX_TOKENS.equals(stop)) {
                 throw new ApiException(HttpStatus.BAD_GATEWAY, "ai_failed");
