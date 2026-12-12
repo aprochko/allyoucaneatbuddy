@@ -41,7 +41,7 @@ public class ReviewController {
         this.json = json;
     }
 
-    static WeekReviewer.Audience audience(AuthUser user, Profile p, LocalDate day) {
+    public static WeekReviewer.Audience audience(AuthUser user, Profile p, LocalDate day) {
         if (StatsService.parentView(user, p, day)) {
             return WeekReviewer.Audience.PARENT;
         }

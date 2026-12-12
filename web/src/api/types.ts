@@ -380,3 +380,24 @@ export interface DishInput {
   cookedGrams: number | null;
   portionGrams: number;
 }
+
+export interface AskMessage {
+  fromPerson: boolean;
+  text: string;
+}
+
+export interface Proposal {
+  kind: "SET_GRAMS" | "DELETE_ITEM" | "MOVE_ENTRY";
+  entryId: string;
+  itemId: string | null;
+  label: string;
+  fromGrams: number;
+  grams: number;
+  meal: string | null;
+  fromMeal: string;
+}
+
+export interface AskReply {
+  reply: string;
+  proposals: Proposal[];
+}

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
-import type { DayView, Dish, DishInput, Favorite, FamilyMember, Food, Frequent, GoalInput, GoalPeriod, ItemInput, LastMeal, Me, MealSlot, MealType, Profile, ProfileInput, Recognition, Stats, Targets, Tip, WaterView, Weight, WeekReview } from "./types";
+import type { AskMessage, AskReply, DayView, Dish, DishInput, Favorite, FamilyMember, Food, Frequent, GoalInput, GoalPeriod, ItemInput, LastMeal, Me, MealSlot, MealType, Profile, ProfileInput, Recognition, Stats, Targets, Tip, WaterView, Weight, WeekReview } from "./types";
 
 export function useMe() {
   return useQuery({
@@ -350,5 +350,11 @@ export function useDeleteDish() {
       qc.invalidateQueries({ queryKey: ["foods"] });
       qc.invalidateQueries({ queryKey: ["favorites"] });
     },
+  });
+}
+
+export function useAsk(profileId: string | undefined) {
+  return useMutation({
+    mutationFn: (body: { day: string; messages: AskMessage[] }) => api<AskReply>(`/api/profiles/${profileId}/assistant`, { body }),
   });
 }

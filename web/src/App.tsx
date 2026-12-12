@@ -4,6 +4,7 @@ import { SideNav, TabBar } from "./components/TabBar";
 import { Toaster } from "./components/Toast";
 import { Progress } from "./pages/Progress";
 import { AddFood } from "./pages/AddFood";
+import { Chat } from "./pages/Chat";
 import { DishPage, Dishes } from "./pages/Dishes";
 import { Family, Member, NewMember } from "./pages/Family";
 import { Login } from "./pages/Login";
@@ -27,6 +28,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<Today />} />
             <Route path="/add" element={<AddFood />} />
+            <Route path="/chat" element={<Chat />} />
             <Route path="/family" element={<Family />} />
             <Route path="/family/new" element={<NewMember />} />
             <Route path="/family/:id" element={<Member />} />

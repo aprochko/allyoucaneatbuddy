@@ -19,11 +19,11 @@ import java.util.Map;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 
-class WeekReviewerTest {
+public class WeekReviewerTest {
 
-    static final LocalDate END = LocalDate.of(2026, 12, 11);
+    public static final LocalDate END = LocalDate.of(2026, 12, 11);
 
-    static StatsView week(Goal goal) {
+    public static StatsView week(Goal goal) {
         List<DayRow> days = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
             days.add(new DayRow(END.minusDays(i), 1830, 64, 55, 230, 17.6, 54, 3.7, LocalTime.of(8, 0),

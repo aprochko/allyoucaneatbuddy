@@ -38,6 +38,10 @@ public class StatsService {
         this.props = props;
     }
 
+    public java.time.ZoneId zone() {
+        return props.zone();
+    }
+
     public LocalDate today() {
         return LocalDate.now(props.zone());
     }
