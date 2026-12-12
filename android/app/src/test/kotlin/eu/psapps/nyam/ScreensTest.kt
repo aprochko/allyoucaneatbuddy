@@ -69,6 +69,17 @@ class ScreensTest {
         shot("add")
     }
 
+    @Test fun newFood() {
+        val s = state()
+        compose.setContent {
+            NyamTheme {
+                eu.psapps.nyam.ui.NewFoodPane(s, eu.psapps.nyam.ui.NewFoodDraft("4600000000003", "Пряники", "Яшкино"),
+                    aiOn = true, onCancel = {}, onCreated = {})
+            }
+        }
+        shot("new-food")
+    }
+
     @Test fun progress() {
         val s = state()
         compose.setContent { NyamTheme { ProgressScreen(s) } }

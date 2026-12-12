@@ -4,9 +4,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { useAddMeal, useAiStatus, useDeleteMeal, useDishes, useFavorites, useFoodSearch, useFrequent, useMe, useMealSlots, useProfiles, useSetFavorite } from "../api/hooks";
 import { toast } from "../components/Toast";
+import { ApiError } from "../api/client";
 import type { Food } from "../api/types";
 import { Icon } from "../components/Icon";
-import { MealChat } from "../components/MealChat";
+import { MealChat, shrink } from "../components/MealChat";
+import { BarcodeScanner } from "../components/BarcodeScanner";
 import { MealChips } from "../components/MealChips";
 import { ProfileChips } from "../components/ProfileChips";
 import { Card, Screen } from "../components/Screen";
@@ -30,6 +32,9 @@ export function AddFood() {
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Food | null>(null);
   const [creating, setCreating] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanned, setScanned] = useState<{ code: string; name?: string | null; brand?: string | null } | null>(null);
+  const qc = useQueryClient();
   const { data: found, isFetching } = useFoodSearch(q);
   const { data: dishes } = useDishes();
   const dishIds = new Set((dishes ?? []).map((d) => d.id));
@@ -40,15 +45,41 @@ export function AddFood() {
   // the chosen meal if this profile has it, else a guess from the time of day
   const meal = slots ? (slots.some((s) => s.key === mealPick) ? mealPick : guessMeal(slots)) : undefined;
 
+  async function onCode(code: string) {
+    setScanning(false);
+    setSearch(true);
+    setPicked(null);
+    setCreating(false);
+    toast(t("scan.looking"));
+    try {
+      const r = await api<{ food: Food | null; hint: { name: string | null; brand: string | null } | null }>(`/api/foods/barcode/${code}`);
+      if (r.food) {
+        qc.invalidateQueries({ queryKey: ["foods"] });
+        setPicked(r.food);
+      } else {
+        setScanned({ code, name: r.hint?.name, brand: r.hint?.brand });
+        setCreating(true);
+        toast(t("scan.unknown"));
+      }
+    } catch (e) {
+      toast(t(`error.${e instanceof ApiError ? e.code : "generic"}` as MessageKey));
+    }
+  }
+
   return (
     <Screen
       title={chat ? t("chat.title") : t("add.title")}
       action={
-        ai?.enabled && (
-          <button className="rounded-full bg-accent/10 px-3 py-1.5 text-sm font-semibold text-accent" onClick={() => setSearch(!search)}>
-            {search ? t("chat.backToChat") : t("chat.search")}
+        <div className="flex items-center gap-2">
+          <button className="press grid size-9 place-items-center rounded-full bg-accent/10 text-accent" onClick={() => setScanning(true)} aria-label={t("add.barcode")} title={t("add.barcode")}>
+            <Icon name="barcode" size={18} />
           </button>
-        )
+          {ai?.enabled && (
+            <button className="rounded-full bg-accent/10 px-3 py-1.5 text-sm font-semibold text-accent" onClick={() => setSearch(!search)}>
+              {search ? t("chat.backToChat") : t("chat.search")}
+            </button>
+          )}
+        </div>
       }
     >
       {editable.length > 1 && (
@@ -72,10 +103,18 @@ export function AddFood() {
         <PickGrams food={picked} profileId={profile.id} day={day} meal={meal} onDone={done} onCancel={() => setPicked(null)} />
       ) : creating ? (
         <NewFood
-          initialName={q}
-          onCancel={() => setCreating(false)}
+          key={scanned?.code ?? "new"}
+          initialName={scanned?.name ?? q}
+          initialBrand={scanned?.brand ?? ""}
+          barcode={scanned?.code}
+          labelReader={!!ai?.enabled}
+          onCancel={() => {
+            setCreating(false);
+            setScanned(null);
+          }}
           onCreated={(f) => {
             setCreating(false);
+            setScanned(null);
             setPicked(f);
           }}
         />
@@ -105,7 +144,10 @@ export function AddFood() {
               ))}
             </ul>
             {q.trim().length >= 2 && !isFetching && found?.length === 0 && <p className="py-3 text-muted">{t("add.notFound")}</p>}
-            <div className="mt-3 grid grid-cols-2 gap-2">
+            <button onClick={() => setScanning(true)} className="btn btn-ghost mt-3 w-full">
+              <Icon name="barcode" size={18} /> {t("add.barcode")}
+            </button>
+            <div className="mt-2 grid grid-cols-2 gap-2">
               <button onClick={() => setCreating(true)} className="btn btn-ghost w-full">
                 <Icon name="plus" size={18} /> {t("add.newFood")}
               </button>
@@ -116,6 +158,7 @@ export function AddFood() {
           </Card>
         </>
       )}
+      {scanning && <BarcodeScanner onCode={onCode} onClose={() => setScanning(false)} />}
     </Screen>
   );
 }
@@ -154,7 +197,10 @@ function PickGrams({
   return (
     <Card>
       <div className="mb-4 flex items-start justify-between gap-3">
-        <h2 className="min-w-0 flex-1 text-xl font-bold">{food.name}</h2>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-xl font-bold">{food.name}</h2>
+          {food.brand && <p className="text-sm text-muted">{food.brand}</p>}
+        </div>
         <button
           onClick={() => {
             star.mutate({ foodId: food.id, grams: favorite ? null : grams });
@@ -196,6 +242,11 @@ function PickGrams({
       <button className="btn w-full" onClick={save} disabled={add.isPending || grams <= 0 || !meal}>
         <Icon name="check" size={18} /> {t("add.save")}
       </button>
+      {food.source === "OFF" && (
+        <a href={`https://world.openfoodfacts.org/product/${food.barcode}`} target="_blank" rel="noreferrer" className="mt-3 block text-center text-xs text-muted underline">
+          {t("scan.source")}
+        </a>
+      )}
     </Card>
   );
 }
@@ -211,10 +262,68 @@ function Macro({ label, value, color }: { label: string; value: string; color: s
   );
 }
 
-function NewFood({ initialName, onCancel, onCreated }: { initialName: string; onCancel: () => void; onCreated: (f: Food) => void }) {
+interface LabelView {
+  found: boolean;
+  name: string | null;
+  brand: string | null;
+  kcal: number | null;
+  protein: number | null;
+  fat: number | null;
+  carbs: number | null;
+  sugar: number | null;
+  fiber: number | null;
+  salt: number | null;
+  comment: string | null;
+}
+
+function NewFood({
+  initialName,
+  initialBrand = "",
+  barcode,
+  labelReader,
+  onCancel,
+  onCreated,
+}: {
+  initialName: string;
+  initialBrand?: string;
+  barcode?: string;
+  labelReader: boolean;
+  onCancel: () => void;
+  onCreated: (f: Food) => void;
+}) {
   const qc = useQueryClient();
-  const [form, setForm] = useState({ name: initialName, brand: "", kcal: "", protein: "", fat: "", carbs: "", fiber: "", sugar: "", salt: "" });
+  const [form, setForm] = useState({ name: initialName, brand: initialBrand, kcal: "", protein: "", fat: "", carbs: "", fiber: "", sugar: "", salt: "" });
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  async function readLabel(file: File | undefined) {
+    if (!file) return;
+    setReading(true);
+    setNote(null);
+    try {
+      const body = new FormData();
+      body.append("photo", await shrink(file), "label.jpg");
+      const l = await api<LabelView>("/api/ai/label", { body });
+      const v = (x: number | null) => (x == null ? "" : String(x).replace(".", ","));
+      setForm((f) => ({
+        name: f.name.trim() ? f.name : (l.name ?? ""),
+        brand: f.brand.trim() ? f.brand : (l.brand ?? ""),
+        kcal: l.kcal == null ? f.kcal : v(l.kcal),
+        protein: l.protein == null ? f.protein : v(l.protein),
+        fat: l.fat == null ? f.fat : v(l.fat),
+        carbs: l.carbs == null ? f.carbs : v(l.carbs),
+        fiber: l.fiber == null ? f.fiber : v(l.fiber),
+        sugar: l.sugar == null ? f.sugar : v(l.sugar),
+        salt: l.salt == null ? f.salt : v(l.salt),
+      }));
+      setNote(l.found ? (l.comment ?? t("label.read")) : (l.comment ?? t("label.notFound")));
+    } catch (e) {
+      setNote(t(`error.${e instanceof ApiError ? e.code : "generic"}` as MessageKey));
+    } finally {
+      setReading(false);
+    }
+  }
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
   const n = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")));
 
@@ -226,6 +335,7 @@ function NewFood({ initialName, onCancel, onCreated }: { initialName: string; on
         body: {
           name: form.name,
           brand: form.brand || null,
+          barcode: barcode ?? null,
           kcal: n(form.kcal) ?? 0,
           protein: n(form.protein) ?? 0,
           fat: n(form.fat) ?? 0,
@@ -253,11 +363,30 @@ function NewFood({ initialName, onCancel, onCreated }: { initialName: string; on
     <Card>
       <form onSubmit={submit} className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold">{t("add.newFood")}</h2>
+          <div>
+            <h2 className="text-xl font-bold">{t("add.newFood")}</h2>
+            {barcode && <p className="text-sm tabular-nums text-muted">{barcode}</p>}
+          </div>
           <button type="button" onClick={onCancel} className="rounded-full p-1 text-muted" aria-label="×">
             <Icon name="close" />
           </button>
         </div>
+        {labelReader && (
+          <label className={`btn btn-ghost w-full ${reading ? "pointer-events-none opacity-60" : ""}`}>
+            <Icon name="camera" size={18} /> {reading ? t("label.reading") : t("label.photo")}
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              onChange={(e) => {
+                readLabel(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        )}
+        {note && <p className="rounded-2xl bg-accent/10 px-3 py-2 text-sm">{note}</p>}
         <label className="block">
           <span className="mb-1 block text-sm font-semibold">{t("food.name")}</span>
           <input className="field" value={form.name} onChange={set("name")} required />

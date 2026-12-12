@@ -10,7 +10,7 @@ const API = process.env.NYAM_API ?? "http://localhost:8080";
 /** Keep in sync with deploy/nginx/nyam.conf.template. */
 export const SECURITY_HEADERS = {
   "Content-Security-Policy":
-    "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' blob: data:; style-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' blob: data:; style-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   "Permissions-Policy": "camera=(self), microphone=(self)",
 };
 

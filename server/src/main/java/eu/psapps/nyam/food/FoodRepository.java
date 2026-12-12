@@ -43,7 +43,7 @@ public class FoodRepository {
     }
 
     public Optional<Food> findByBarcode(String barcode) {
-        return jdbc.sql("SELECT " + COLUMNS + " FROM foods WHERE barcode = ? LIMIT 1").param(barcode)
+        return jdbc.sql("SELECT " + COLUMNS + " FROM foods WHERE barcode = ? ORDER BY (source = 'USER') DESC, name LIMIT 1").param(barcode)
                 .query(this::map).optional();
     }
 

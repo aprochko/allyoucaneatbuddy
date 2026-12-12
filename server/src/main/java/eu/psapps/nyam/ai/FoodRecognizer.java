@@ -74,7 +74,50 @@ public class FoodRecognizer {
         if (!enabled()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai_disabled");
         }
-        var params = params(model.current(), images, ask);
+        return run(params(model.current(), images, ask));
+    }
+
+    /** Reads the nutrition table of a package from a photo (values per 100 g as printed). */
+    public Label readLabel(Image image) {
+        if (!enabled()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai_disabled");
+        }
+        var b = MessageCreateParams.builder()
+                .model(model.current())
+                .maxTokens(4000L)
+                .system(LABEL_SYSTEM)
+                .outputConfig(StructuredOutputConfig.<Label>builder()
+                        .format(Label.class)
+                        .effort(BetaOutputConfig.Effort.MEDIUM)
+                        .build())
+                .addUserMessageOfContentBlockParams(List.of(
+                        BetaContentBlockParam.ofImage(BetaBase64ImageSource.builder()
+                                .mediaType(BetaBase64ImageSource.MediaType.of(image.mediaType()))
+                                .data(Base64.getEncoder().encodeToString(image.data()))
+                                .build()),
+                        BetaContentBlockParam.ofText("Прочитай пищевую ценность с этой упаковки.")));
+        if (FALLBACK_MODELS.stream().anyMatch(model.current()::startsWith)) {
+            b.addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01).fallbacksDefault();
+        }
+        return run(b.build());
+    }
+
+    static final String LABEL_SYSTEM = """
+            You read the nutrition facts table on a food package from a photo, for a family food diary. Labels may \
+            be in Russian («Пищевая ценность в 100 г», белки, жиры, углеводы, ккал/кДж), German («Nährwerte pro \
+            100 g», Brennwert, Fett, Kohlenhydrate, davon Zucker, Ballaststoffe, Eiweiß, Salz) or other languages.
+
+            - Values per 100 g (or 100 ml) exactly as printed. If only a portion is given together with its weight, \
+            convert to 100 g. If only kJ is given, kcal = kJ / 4.184.
+            - Carbs: the carbohydrates line as printed. Salt in grams of salt; if only sodium is printed, salt = \
+            sodium × 2.5.
+            - Name: what the product is, in Russian, short, as a person would call it («Творог 5%», «Йогурт \
+            греческий», «Хлопья овсяные»); the brand separately if it is readable.
+            - Leave a value at -1 if it is not on the photo. If there is no nutrition table at all, set found to \
+            false and say in the comment what to photograph.
+            - The comment: one short sentence in Russian, or an empty string.""";
+
+    private <T> T run(StructuredMessageCreateParams<T> params) {
         try {
             var response = client().beta().messages().create(params);
             var stop = response.stopReason().orElse(null);

@@ -17,6 +17,7 @@ core-ktx = "1.19.1"
 exifinterface = "1.4.2"
 coil = "3.6.3"
 health-connect = "1.1.0"
+code-scanner = "16.1.0"
 junit = "4.13.2"
 robolectric = "4.19-beta-1"
 
@@ -40,6 +41,8 @@ compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview"
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
+code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "code-scanner" }
+kotlinx-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutines" }
 health-connect = { module = "androidx.health.connect:connect-client", version.ref = "health-connect" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }

@@ -117,6 +117,19 @@ class Api(context: Context, val server: String) {
 
     suspend fun searchFoods(q: String): List<Food> = get("/api/foods") { parameter("q", q); parameter("limit", 20) }
     suspend fun aiStatus(): AiStatus = get("/api/ai/status")
+    suspend fun barcode(code: String): BarcodeView = get("/api/foods/barcode/$code")
+    suspend fun createFood(input: FoodInput): Food = post("/api/foods", input)
+
+    /** Reads the nutrition table from a photo of a package; nothing is stored. */
+    suspend fun readLabel(photo: ByteArray): LabelView = check(http.submitFormWithBinaryData(
+        url = "$server/api/ai/label",
+        formData = formData {
+            append("photo", photo, Headers.build {
+                append(HttpHeaders.ContentType, "image/jpeg")
+                append(HttpHeaders.ContentDisposition, "filename=\"label.jpg\"")
+            })
+        },
+    ) { auth() }).body()
 
     /** One turn of the recognition chat: a new photo and/or words, with what was said and recognized before. */
     suspend fun recognize(

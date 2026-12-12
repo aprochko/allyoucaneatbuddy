@@ -180,6 +180,9 @@ textarea {
 .sheet { animation: sheet-in 0.38s var(--ease-out) both; }
 .fade { animation: fade-in 0.25s ease both; }
 
+@keyframes scan { 0%, 100% { transform: translateY(-56px); } 50% { transform: translateY(56px); } }
+.scanline { animation: scan 2.2s ease-in-out infinite; box-shadow: 0 0 12px var(--accent); }
+
 @keyframes rise {
   from { opacity: 0; transform: translateY(12px) scale(0.98); }
   to { opacity: 1; transform: none; }
@@ -187,5 +190,5 @@ textarea {
 .rise { animation: rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .rise, .grow, .sheet, .skeleton { animation: none; }
+  .rise, .grow, .sheet, .skeleton, .scanline { animation: none; }
 }

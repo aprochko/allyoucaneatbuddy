@@ -22,6 +22,7 @@ private val PATHS = mapOf(
     "family" to "M9 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6M17 11a2.5 2.5 0 1 0 0-5M3 19c0-3 2.7-5 6-5s6 2 6 5M16 14c2.5 0 5 1.5 5 4.5",
     "camera" to "M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7",
     "photo" to "M4 5h16v14H4zM4 16l5-5l4 4l3-3l4 4M15 9.5v.5",
+    "barcode" to "M4 6v12M7 6v12M10 6v12M14 6v12M17 6v12M20 6v12",
     "search" to "M11 18a7 7 0 1 0 0-14a7 7 0 0 0 0 14M20 20l-3.5-3.5",
     "left" to "M15 6l-6 6l6 6",
     "right" to "M9 6l6 6l-6 6",

@@ -127,6 +127,40 @@ public class AiController {
                 ids);
     }
 
+    /** A package's nutrition table as read from a photo: values per 100 g, null where it was not readable. */
+    public record LabelView(boolean found, String name, String brand, Double kcal, Double protein, Double fat,
+            Double carbs, Double sugar, Double fiber, Double salt, String comment) {}
+
+    /** Reads a label for the new-food form; nothing is stored (the person checks the values and saves the food). */
+    @PostMapping("/api/ai/label")
+    public LabelView label(@RequestParam MultipartFile photo) throws IOException {
+        if (!recognizer.enabled()) {
+            throw new ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "ai_disabled");
+        }
+        String type = photo.getContentType();
+        if (photo.isEmpty() || type == null || !IMAGE_TYPES.contains(type)) {
+            throw ApiException.bad("unsupported_image");
+        }
+        Label l = recognizer.readLabel(new FoodRecognizer.Image(photo.getBytes(), type));
+        return view(l);
+    }
+
+    static LabelView view(Label l) {
+        Double kcal = value(l.kcal100(), 950);
+        boolean found = l.found() && kcal != null;
+        return new LabelView(found, blank(l.name()), blank(l.brand()), kcal, value(l.protein100(), 100),
+                value(l.fat100(), 100), value(l.carbs100(), 100), value(l.sugar100(), 100), value(l.fiber100(), 100),
+                value(l.salt100(), 100), blank(l.comment()));
+    }
+
+    private static Double value(double v, double max) {
+        return v < 0 || v > max || Double.isNaN(v) ? null : Math.round(v * 10) / 10.0;
+    }
+
+    private static String blank(String s) {
+        return s == null || s.isBlank() ? null : s.strip();
+    }
+
     /** The question for Claude: the first message as is; later ones as a correction of the current list. */
     static String ask(boolean photos, List<String> earlier, String message, boolean newPhoto, List<Current> current) {
         if (current.isEmpty() && earlier.isEmpty()) {

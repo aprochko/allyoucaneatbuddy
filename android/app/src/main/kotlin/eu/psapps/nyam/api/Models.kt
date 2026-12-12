@@ -92,6 +92,8 @@ data class Food(
     val id: String,
     val name: String,
     val brand: String? = null,
+    val source: String? = null,
+    val barcode: String? = null,
     val kcal: Double = 0.0,
     val protein: Double = 0.0,
     val fat: Double = 0.0,
@@ -207,3 +209,41 @@ data class Frequent(val foodId: String, val name: String, val grams: Double, val
 
 @Serializable
 data class AiStatus(val enabled: Boolean = false)
+
+@Serializable
+data class BarcodeHint(val name: String? = null, val brand: String? = null)
+
+/** A scanned code: the food when the family's database or Open Food Facts knows it, else maybe a name. */
+@Serializable
+data class BarcodeView(val food: Food? = null, val hint: BarcodeHint? = null)
+
+/** A new food from a label: values per 100 g. */
+@Serializable
+data class FoodInput(
+    val name: String,
+    val brand: String? = null,
+    val barcode: String? = null,
+    val kcal: Double,
+    val protein: Double,
+    val fat: Double,
+    val carbs: Double,
+    val sugar: Double? = null,
+    val fiber: Double? = null,
+    val salt: Double? = null,
+)
+
+/** A package's nutrition table as the AI read it; null where it was not readable. */
+@Serializable
+data class LabelView(
+    val found: Boolean = false,
+    val name: String? = null,
+    val brand: String? = null,
+    val kcal: Double? = null,
+    val protein: Double? = null,
+    val fat: Double? = null,
+    val carbs: Double? = null,
+    val sugar: Double? = null,
+    val fiber: Double? = null,
+    val salt: Double? = null,
+    val comment: String? = null,
+)

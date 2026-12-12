@@ -43,4 +43,8 @@ object Photos {
     /** A file for the camera to write into (shared through the FileProvider). */
     fun cameraFile(context: Context): File =
         File(context.cacheDir, "camera").apply { mkdirs() }.let { File(it, "meal.jpg") }
+
+    /** The camera file as a content URI the camera app may write to. */
+    fun cameraUri(context: Context): Uri =
+        androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", cameraFile(context))
 }

@@ -52,9 +52,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import eu.psapps.nyam.api.EntryInput
 import eu.psapps.nyam.api.Food
+import eu.psapps.nyam.api.FoodInput
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import kotlinx.coroutines.tasks.await
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import eu.psapps.nyam.api.Frequent
 import eu.psapps.nyam.api.ItemInput
 import eu.psapps.nyam.api.MealSlot
@@ -94,6 +102,37 @@ fun AddScreen(state: AppState, dayArg: String?, mealArg: String?, onDone: () -> 
     var search by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
+    var picked by remember { mutableStateOf<Food?>(null) }
+    var newFood by remember { mutableStateOf<NewFoodDraft?>(null) }
+
+    fun scan() {
+        val options = GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E)
+            .enableAutoZoom()
+            .build()
+        scope.launch {
+            val code = try {
+                GmsBarcodeScanning.getClient(context, options).startScan().await().rawValue
+            } catch (e: Exception) {
+                if (e !is kotlinx.coroutines.CancellationException) error = "Сканер недоступен: нужны сервисы Google Play"
+                null
+            } ?: return@launch
+            toast = "Ищу продукт…"
+            runCatching { state.api.barcode(code) }
+                .onSuccess { r ->
+                    search = true
+                    if (r.food != null) {
+                        newFood = null
+                        picked = r.food
+                    } else {
+                        picked = null
+                        newFood = NewFoodDraft(code, r.hint?.name ?: "", r.hint?.brand ?: "")
+                        toast = "Этого штрихкода нет в базах — сфотографируй этикетку"
+                    }
+                }
+                .onFailure { error = errorText(it) }
+        }
+    }
 
     LaunchedEffect(profile?.id) {
         val id = profile?.id ?: return@LaunchedEffect
@@ -131,6 +170,8 @@ fun AddScreen(state: AppState, dayArg: String?, mealArg: String?, onDone: () -> 
                 Text("${profile?.name ?: ""} · ${dayTitle(LocalDate.parse(day)).lowercase()}",
                     style = MaterialTheme.typography.bodySmall, color = c.ink2)
             }
+            RoundIcon("barcode", "Штрихкод") { scan() }
+            Spacer(Modifier.width(8.dp))
             if (aiOn) SoftButton(if (search) "Чат с ИИ" else "База", icon = if (search) "sparkle" else "search") {
                 search = !search
             }
@@ -157,7 +198,10 @@ fun AddScreen(state: AppState, dayArg: String?, mealArg: String?, onDone: () -> 
         }
         Box(Modifier.weight(1f)) {
             if (search || !aiOn) {
-                SearchPane(state, onPick = { food, grams ->
+                val draft = newFood
+                if (draft != null) {
+                    NewFoodPane(state, draft, aiOn, onCancel = { newFood = null }, onCreated = { newFood = null; picked = it })
+                } else SearchPane(state, picked, onPicked = { picked = it }, onScan = { scan() }, onPick = { food, grams ->
                     scope.launch {
                         if (save(listOf(ItemInput(foodId = food.id, grams = grams)), "MANUAL")) onDone()
                     }
@@ -218,8 +262,7 @@ private fun ChatPane(state: AppState, mealName: String, onSave: (List<Row>, Stri
     var saving by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
 
-    val cameraFile = remember { Photos.cameraFile(context) }
-    val cameraUri = remember { FileProvider.getUriForFile(context, "${context.packageName}.files", cameraFile) }
+    val cameraUri by lazy { Photos.cameraUri(context) }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         if (ok) photo = Photos.shrink(context, cameraUri)
     }
@@ -361,12 +404,12 @@ private fun Bubble(m: Msg) {
 }
 
 @Composable
-private fun SearchPane(state: AppState, onPick: (Food, Double) -> Unit) {
+private fun SearchPane(state: AppState, picked: Food?, onPicked: (Food?) -> Unit, onScan: () -> Unit,
+    onPick: (Food, Double) -> Unit) {
     val c = Nyam.c
     var q by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<Food>>(emptyList()) }
-    var picked by remember { mutableStateOf<Food?>(null) }
-    var grams by remember { mutableStateOf(100.0) }
+    var grams by remember(picked?.id) { mutableStateOf(100.0) }
     LaunchedEffect(q) {
         if (q.trim().length < 2) { found = emptyList(); return@LaunchedEffect }
         delay(250)
@@ -377,6 +420,7 @@ private fun SearchPane(state: AppState, onPick: (Food, Double) -> Unit) {
         if (p != null) {
             Card {
                 Text(p.name, style = MaterialTheme.typography.titleMedium, color = c.ink)
+                p.brand?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.ink2) }
                 Text("${n(p.kcal)} ккал на 100 г", style = MaterialTheme.typography.bodySmall, color = c.ink2)
                 Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -387,7 +431,11 @@ private fun SearchPane(state: AppState, onPick: (Food, Double) -> Unit) {
                 Spacer(Modifier.height(16.dp))
                 PrimaryButton("Записать", Modifier.fillMaxWidth(), icon = "check") { onPick(p, grams) }
                 Spacer(Modifier.height(8.dp))
-                SoftButton("Другой продукт") { picked = null }
+                SoftButton("Другой продукт") { onPicked(null) }
+                if (p.source == "OFF") {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Данные: Open Food Facts", style = MaterialTheme.typography.labelSmall, color = c.ink3)
+                }
             }
             return@Column
         }
@@ -395,9 +443,11 @@ private fun SearchPane(state: AppState, onPick: (Food, Double) -> Unit) {
             leadingIcon = { Ic("search", c.ink2) }, singleLine = true, shape = RoundedCornerShape(24.dp),
             colors = fieldColors())
         Spacer(Modifier.height(8.dp))
+        SoftButton("Сканировать штрихкод", icon = "barcode", onClick = onScan)
+        Spacer(Modifier.height(8.dp))
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
             items(found) { f ->
-                ListRow(f.name, f.brand, "${n(f.kcal)} ккал") { picked = f; grams = 100.0 }
+                ListRow(f.name, f.brand, "${n(f.kcal)} ккал") { onPicked(f) }
                 HorizontalDivider(color = c.line)
             }
             if (q.trim().length >= 2 && found.isEmpty()) {
@@ -406,3 +456,100 @@ private fun SearchPane(state: AppState, onPick: (Food, Double) -> Unit) {
         }
     }
 }
+
+/** A food to create from a package: the scanned code and what Open Food Facts may know of its name. */
+data class NewFoodDraft(val barcode: String?, val name: String, val brand: String)
+
+@Composable
+internal fun NewFoodPane(state: AppState, draft: NewFoodDraft, aiOn: Boolean, onCancel: () -> Unit, onCreated: (Food) -> Unit) {
+    val c = Nyam.c
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf(draft.name) }
+    var brand by remember { mutableStateOf(draft.brand) }
+    val values = remember { mutableStateListOf("", "", "", "", "", "", "") } // kcal, protein, fat, carbs, fiber, sugar, salt
+    val labels = listOf("Ккал на 100 г", "Белки, г", "Жиры, г", "Углеводы, г", "Клетчатка, г", "Сахар, г", "Соль, г")
+    var note by remember { mutableStateOf<String?>(null) }
+    var reading by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+
+    val uri by lazy { Photos.cameraUri(context) }
+    val takeLabel = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val bytes = if (ok) Photos.shrink(context, uri) else null
+        if (bytes != null) {
+            reading = true
+            note = null
+            scope.launch {
+                runCatching { state.api.readLabel(bytes) }
+                    .onSuccess { l ->
+                        if (name.isBlank()) name = l.name ?: ""
+                        if (brand.isBlank()) brand = l.brand ?: ""
+                        listOf(l.kcal, l.protein, l.fat, l.carbs, l.fiber, l.sugar, l.salt).forEachIndexed { i, v ->
+                            if (v != null) values[i] = n1(v)
+                        }
+                        note = l.comment ?: if (l.found) "Заполнил по этикетке — проверь цифры" else "Не нашёл таблицу пищевой ценности"
+                    }
+                    .onFailure { note = errorText(it) }
+                reading = false
+            }
+        }
+    }
+    fun num(i: Int) = values[i].replace(',', '.').trim().toDoubleOrNull()
+    val ready = name.isNotBlank() && (0..3).all { num(it) != null } && !saving
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Card {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Новый продукт", style = MaterialTheme.typography.titleMedium, color = c.ink)
+                    draft.barcode?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.ink2) }
+                }
+                RoundIcon("close", "Отмена", onClick = onCancel)
+            }
+            if (aiOn) {
+                Spacer(Modifier.height(12.dp))
+                SoftButton(if (reading) "Читаю этикетку…" else "Сфотографировать этикетку", icon = "camera") {
+                    if (!reading) takeLabel.launch(uri)
+                }
+            }
+            note?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.accentSoft).padding(12.dp),
+                    style = MaterialTheme.typography.bodySmall, color = c.ink)
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(name, { name = it.take(200) }, Modifier.fillMaxWidth(), label = { Text("Название") },
+                singleLine = true, shape = RoundedCornerShape(16.dp), colors = fieldColors())
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(brand, { brand = it.take(100) }, Modifier.fillMaxWidth(), label = { Text("Марка") },
+                singleLine = true, shape = RoundedCornerShape(16.dp), colors = fieldColors())
+            labels.indices.chunked(2).forEach { pair ->
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { i ->
+                        OutlinedTextField(values[i], { values[i] = it.filter { ch -> ch.isDigit() || ch == ',' || ch == '.' }.take(6) },
+                            Modifier.weight(1f), label = { Text(labels[i]) }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = RoundedCornerShape(16.dp), colors = fieldColors())
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            PrimaryButton(if (saving) "Сохраняю…" else "Сохранить продукт", Modifier.fillMaxWidth(), enabled = ready) {
+                saving = true
+                scope.launch {
+                    runCatching {
+                        state.api.createFood(FoodInput(name.trim(), brand.trim().ifBlank { null }, draft.barcode,
+                            num(0)!!, num(1)!!, num(2)!!, num(3)!!, num(5), num(4), num(6)))
+                    }.onSuccess(onCreated).onFailure { note = errorText(it) }
+                    saving = false
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+private fun n1(v: Double): String =
+    if (v == Math.floor(v)) v.toLong().toString() else String.format(java.util.Locale.ROOT, "%.1f", v).replace('.', ',')
