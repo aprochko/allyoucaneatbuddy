@@ -29,3 +29,13 @@ export function useSelectedProfile(me: Me | null | undefined, profiles: Profile[
   };
   return [current, select] as const;
 }
+
+/**
+ * The profiles in the header chips: the whole family, or only one's own when the person chose so in Settings. Without
+ * an own profile yet, everyone stays, so the screen is never empty.
+ */
+export function shown(me: Me | null | undefined, profiles: Profile[] | undefined): Profile[] | undefined {
+  if (!profiles || !me || me.showFamily !== false) return profiles;
+  const own = profiles.filter((p) => p.id === me.profileId);
+  return own.length ? own : profiles;
+}

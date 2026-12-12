@@ -17,12 +17,13 @@ import { dayLabel, int, isoDay, num, t } from "../i18n";
 import type { MessageKey } from "../i18n/ru";
 import { addDays } from "../lib/chart";
 import { guessMeal, hhmm, mealLook, mealName } from "../lib/meals";
-import { useSelectedProfile } from "../lib/selected";
+import { shown, useSelectedProfile } from "../lib/selected";
 import { dismissTip, tipFood, tipOfDay, visibleTips } from "../lib/tips";
 
 export function Today() {
   const { data: me } = useMe();
-  const { data: profiles } = useProfiles();
+  const { data: all } = useProfiles();
+  const profiles = shown(me, all);
   const { data: ai } = useAiStatus();
   const [profile, select] = useSelectedProfile(me, profiles);
   const today = isoDay(new Date());

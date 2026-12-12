@@ -9,7 +9,7 @@ import { Card, Screen } from "../components/Screen";
 import { dayLabel, isoDay, num, t } from "../i18n";
 import type { MessageKey } from "../i18n/ru";
 import { mealName } from "../lib/meals";
-import { useSelectedProfile } from "../lib/selected";
+import { shown, useSelectedProfile } from "../lib/selected";
 
 /** A turn as shown: the person's words, or the assistant's reply with the changes it proposes. */
 interface Shown extends AskMessage {
@@ -25,7 +25,8 @@ const storeKey = (profileId: string, day: string) => `nyam.ask.${profileId}.${da
  */
 export function Chat() {
   const { data: me } = useMe();
-  const { data: profiles } = useProfiles();
+  const { data: all } = useProfiles();
+  const profiles = shown(me, all);
   const [profile, select] = useSelectedProfile(me, profiles);
   const [params] = useSearchParams();
   const today = isoDay(new Date());

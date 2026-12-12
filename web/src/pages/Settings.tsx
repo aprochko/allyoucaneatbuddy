@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api/client";
 import { Link } from "react-router";
-import { useAiSettings, useAiStatus, useAdminIssueMcpToken, useAdminMcpTokens, useAdminRevokeMcpToken, useAdminUsers, useAiUsage, useCreateFamily, useDeleteFamily, useFamilies, useIssueMcpToken, useMcpScope, useMcpTokens, useMe, useSetMcpScope, useRevokeMcpToken, useSetAiModel, type McpToken } from "../api/hooks";
+import { useAiSettings, useAiStatus, useAdminIssueMcpToken, useAdminMcpTokens, useAdminRevokeMcpToken, useAdminUsers, useAiUsage, useCreateFamily, useDeleteFamily, useFamilies, useIssueMcpToken, useMcpScope, useMcpTokens, useMe, useSetMcpScope,
+  useSetShowFamily, useRevokeMcpToken, useSetAiModel, type McpToken } from "../api/hooks";
 import { Icon } from "../components/Icon";
 import { Card, Screen } from "../components/Screen";
 import { t } from "../i18n";
@@ -37,6 +38,7 @@ export function Settings() {
         <AiModelCard />
         <AiUsageCard />
         <AssistantsCard />
+        <HeaderCard />
         <Card className="space-y-4">
           <h2 className="text-lg font-bold">{t("settings.look")}</h2>
           <div className="grid grid-cols-3 gap-3">
@@ -181,6 +183,21 @@ function FamiliesCard() {
       ) : (
         <button className="btn w-full" onClick={() => setOpen(true)}>{t("families.add")}</button>
       )}
+    </Card>
+  );
+}
+
+/** For a parent: the whole family in the header chips, or only their own diary. */
+function HeaderCard() {
+  const { data: me } = useMe();
+  const set = useSetShowFamily();
+  if (me?.role !== "ADMIN") return null;
+  const family = set.isPending ? set.variables : me.showFamily;
+  return (
+    <Card className="space-y-1.5">
+      <h2 className="text-lg font-bold">{t("settings.header")}</h2>
+      <Segmented<"family" | "own"> value={family ? "family" : "own"} options={["family", "own"]} label={(x) => t(`settings.header.${x}` as MessageKey)} onChange={(x) => set.mutate(x === "family")} />
+      <p className="text-xs text-ink-3">{t(family ? "settings.headerHint.family" : "settings.headerHint.own")}</p>
     </Card>
   );
 }

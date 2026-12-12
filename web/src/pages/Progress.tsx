@@ -13,7 +13,7 @@ import { int, isoDay, num, t } from "../i18n";
 import type { MessageKey } from "../i18n/ru";
 import { addDays, change } from "../lib/chart";
 import { mealLook, mealName } from "../lib/meals";
-import { useSelectedProfile } from "../lib/selected";
+import { shown, useSelectedProfile } from "../lib/selected";
 import { dismissTip, visibleTips } from "../lib/tips";
 
 const RANGES = [
@@ -24,7 +24,8 @@ const RANGES = [
 
 export function Progress() {
   const { data: me } = useMe();
-  const { data: profiles } = useProfiles();
+  const { data: all } = useProfiles();
+  const profiles = shown(me, all);
   const [profile, select] = useSelectedProfile(me, profiles);
   const [days, setDays] = useState<number>(7);
   return (

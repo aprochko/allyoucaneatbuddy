@@ -26,6 +26,8 @@ export interface Me {
   familyId: string;
   /** Runs the server: AI model and usage, families. */
   owner: boolean;
+  /** Everyone in the header chips (true), or only the person's own profile. */
+  showFamily: boolean;
 }
 
 export interface Profile {

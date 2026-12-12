@@ -15,12 +15,13 @@ import { Card, Screen } from "../components/Screen";
 import { int, isoDay, num, t } from "../i18n";
 import { guessMeal, mealName } from "../lib/meals";
 import type { MessageKey } from "../i18n/ru";
-import { useSelectedProfile } from "../lib/selected";
+import { shown, useSelectedProfile } from "../lib/selected";
 
 
 export function AddFood() {
   const { data: me } = useMe();
-  const { data: profiles } = useProfiles();
+  const { data: all } = useProfiles();
+  const profiles = shown(me, all);
   const [profile, select] = useSelectedProfile(me, profiles);
   const [params] = useSearchParams();
   const today = isoDay(new Date());

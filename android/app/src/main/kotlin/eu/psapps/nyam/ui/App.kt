@@ -64,11 +64,18 @@ class AppState(val api: Api) {
     val profile: Profile? get() = profiles.find { it.id == profileId }
     val editable: List<Profile> get() = profiles.filter { it.editable }
 
+    /** The header chips: the whole family, or only one's own diary when the person chose so in Settings (web). */
+    fun shown(list: List<Profile>): List<Profile> {
+        val m = me ?: return list
+        if (m.showFamily) return list
+        return list.filter { it.id == m.profileId }.ifEmpty { list }
+    }
+
     suspend fun load() {
         val m = api.me()
         me = m
         profiles = api.profiles()
-        if (profileId == null || profiles.none { it.id == profileId }) {
+        if (profileId == null || shown(profiles).none { it.id == profileId }) {
             profileId = m.profileId ?: profiles.firstOrNull { it.editable }?.id ?: profiles.firstOrNull()?.id
         }
     }

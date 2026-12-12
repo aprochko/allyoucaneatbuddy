@@ -74,7 +74,8 @@ fun clock(eatenAt: String): String =
     runCatching { Instant.parse(eatenAt).atZone(ZoneId.systemDefault()).format(HM) }.getOrDefault("")
 
 @Composable
-fun ProfileChips(state: AppState, list: List<Profile> = state.profiles) {
+fun ProfileChips(state: AppState, all: List<Profile> = state.profiles) {
+    val list = state.shown(all)
     if (list.size > 1) {
         ChipRow {
             list.forEach { p -> Chip(p.name, p.id == state.profileId) { state.profileId = p.id } }

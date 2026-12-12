@@ -180,7 +180,7 @@ fun AddScreen(state: AppState, dayArg: String?, mealArg: String?, onDone: () -> 
                 search = !search
             }
         }
-        if (state.editable.size > 1) ProfileChips(state, state.editable)
+        if (state.shown(state.editable).size > 1) ProfileChips(state, state.editable)
         if (slots.size > 1) {
             ChipRow { slots.forEach { s -> Chip(s.title, s.key == meal) { meal = s.key } } }
             Spacer(Modifier.height(12.dp))

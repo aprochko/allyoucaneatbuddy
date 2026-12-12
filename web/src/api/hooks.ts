@@ -504,3 +504,12 @@ export function useRevokeMcpToken() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["mcp-tokens"] }),
   });
 }
+
+/** Whom the header chips show: the whole family or only oneself. */
+export function useSetShowFamily() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (showFamily: boolean) => api<Me>("/api/auth/header", { method: "PUT", body: { showFamily } }),
+    onSuccess: (me) => qc.setQueryData(["me"], me),
+  });
+}

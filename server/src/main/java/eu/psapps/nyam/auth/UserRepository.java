@@ -69,4 +69,13 @@ public class UserRepository {
     public void delete(UUID id) {
         jdbc.sql("DELETE FROM users WHERE id = ?").param(id).update();
     }
+
+    /** The app's header shows the whole family (default) or only the person's own diary. */
+    public boolean showFamily(UUID id) {
+        return jdbc.sql("SELECT show_family FROM users WHERE id = ?").param(id).query(Boolean.class).optional().orElse(true);
+    }
+
+    public void setShowFamily(UUID id, boolean show) {
+        jdbc.sql("UPDATE users SET show_family = ? WHERE id = ?").params(show, id).update();
+    }
 }

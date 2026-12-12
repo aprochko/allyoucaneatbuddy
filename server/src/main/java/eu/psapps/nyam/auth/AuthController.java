@@ -31,7 +31,10 @@ public class AuthController {
 
     /** {@code profileId}: the signed-in person's own profile; null until they have told the app about themselves. */
     public record Me(UUID id, String login, String name, Role role, UUID profileId, String family,
-            UUID familyId, boolean owner) {}
+            UUID familyId, boolean owner, boolean showFamily) {}
+
+    /** The app's header: the whole family's chips, or only the person's own diary. */
+    public record HeaderInput(boolean showFamily) {}
 
     public record PasswordChange(@NotBlank String current, @NotBlank @Size(min = 8, max = 200) String next) {}
 
@@ -89,7 +92,13 @@ public class AuthController {
     private Me me(UserRepository.User u) {
         return new Me(u.id(), u.login(), u.displayName(), u.role(),
                 profiles.findByUser(u.id()).map(p -> p.id()).orElse(null), families.name(u.familyId()).orElse(""), u.familyId(),
-                u.owner());
+                u.owner(), users.showFamily(u.id()));
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/header")
+    public Me header(@AuthenticationPrincipal AuthUser user, @RequestBody HeaderInput in) {
+        users.setShowFamily(user.id(), in.showFamily());
+        return me(user);
     }
 
     @PostMapping("/password")

@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonObject
 // The server's JSON (web/src/api/types.ts is the reference); unknown fields are ignored.
 
 @Serializable
-data class Me(val id: String, val login: String, val name: String, val role: String, val profileId: String? = null) {
+data class Me(val id: String, val login: String, val name: String, val role: String, val profileId: String? = null, val showFamily: Boolean = true) {
     val admin get() = role == "ADMIN"
 }
 
