@@ -128,7 +128,8 @@ public class McpTools {
     private List<Tool> define() {
         List<Tool> t = new ArrayList<>();
         t.add(new Tool("get_overview", "Семья сегодня",
-                "Call first. Current local time and day, who the caller is, every family member (profile id, name, "
+                "Call first. Current local time and day, who the caller is, the people this assistant may see — only the "
+                        + "caller, or the whole family if the caller chose so in the app (scope: own | family) — (profile id, name, "
                         + "age, whether the caller may change their diary, their meals in order with keys) and each one's "
                         + "today: kcal, protein, water against targets.",
                 schema(Map.of()), true, false, this::overview));
@@ -195,7 +196,7 @@ public class McpTools {
     public Map<String, Object> form(String tool, AuthUser user) {
         List<Map<String, Object>> people = new ArrayList<>();
         Map<String, Object> mealsBy = new LinkedHashMap<>();
-        for (Profile p : profiles.findAll(user.familyId())) {
+        for (Profile p : visible(user)) {
             if (!editable(user, p)) {
                 continue;
             }
@@ -259,7 +260,9 @@ public class McpTools {
     private Result overview(Call c) {
         LocalDate today = stats.today();
         LocalDateTime now = LocalDateTime.now(zone());
-        var members = statsApi.overview(c.user(), today);
+        boolean family = family(c.user());
+        var seen = visible(c.user()).stream().map(Profile::id).collect(java.util.stream.Collectors.toSet());
+        var members = statsApi.overview(c.user(), today).stream().filter(mem -> seen.contains(mem.profileId())).toList();
         List<Map<String, Object>> people = new ArrayList<>();
         List<Map<String, Object>> rows = new ArrayList<>();
         for (var mem : members) {
@@ -283,8 +286,9 @@ public class McpTools {
         var data = m("now", now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")), "today", today,
                 "weekday", today.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH),
                 "time_zone", zone().getId(), "caller", m("name", c.user().name(), "is_parent", c.user().isAdmin()),
-                "people", people);
-        return new Result(data, view("Семья сегодня", dayTitle(today), c.base() + "/family",
+                "scope", family ? "family" : "own", "people", people);
+        return new Result(data, view(family ? "Семья сегодня" : "Сегодня", dayTitle(today),
+                c.base() + (family ? "/family" : "/"),
                 List.of(m("type", "list", "sections", List.of(m("items", rows))))));
     }
 
@@ -576,13 +580,29 @@ public class McpTools {
         return stats.zone();
     }
 
+    /** Whether the person chose that their assistant sees the whole family (Settings → «Ассистенты»); else only their own diary. */
+    private boolean family(AuthUser user) {
+        return jdbc.sql("SELECT mcp_family FROM users WHERE id = ?").param(user.id()).query(Boolean.class).optional()
+                .orElse(false);
+    }
+
+    /** The profiles the assistant may see and touch at all: the family's, or only the caller's own. */
+    private List<Profile> visible(AuthUser user) {
+        List<Profile> all = profiles.findAll(user.familyId());
+        return family(user) ? all : all.stream().filter(p -> user.id().equals(p.userId())).toList();
+    }
+
     private static boolean editable(AuthUser user, Profile p) {
         return user.isAdmin() || user.id().equals(p.userId());
     }
 
     private Profile profile(Call c) {
         String given = string(c.args(), "profile");
-        List<Profile> all = profiles.findAll(c.user().familyId());
+        List<Profile> all = visible(c.user());
+        if (all.isEmpty()) {
+            throw new ToolError("no diary is linked to your account; ask a parent to link one in the app");
+        }
+        boolean family = family(c.user());
         String names = String.join(", ", all.stream().map(Profile::name).toList());
         if (given == null) {
             return all.stream().filter(p -> c.user().id().equals(p.userId())).findFirst()
@@ -592,7 +612,8 @@ public class McpTools {
         try {
             UUID id = UUID.fromString(given);
             return all.stream().filter(p -> p.id().equals(id)).findFirst()
-                    .orElseThrow(() -> new ToolError("profile: no such id; people: " + names));
+                    .orElseThrow(() -> new ToolError("profile: no such id; people: " + names + (family ? ""
+                            : " (this assistant sees only the caller's own diary; the family is switched on in the app, Settings → Ассистенты)")));
         } catch (IllegalArgumentException notId) {
             String g = fold(given);
             var exact = all.stream().filter(p -> fold(p.name()).equals(g)).toList();
@@ -605,13 +626,15 @@ public class McpTools {
                 return partial.get(0);
             }
             throw new ToolError("profile: «" + given + "» is " + (partial.isEmpty() ? "nobody" : "ambiguous")
-                    + "; people: " + names + " (or pass profile_id from get_overview)");
+                    + "; people: " + names + (family ? " (or pass profile_id from get_overview)"
+                    : " — this assistant sees only the caller's own diary; the whole family is switched on in the app, Settings → Ассистенты"));
         }
     }
 
     private Profile profileOfEntry(Call c, UUID entry) {
         UUID id = entries.profileOfEntry(entry).orElseThrow(() -> new ToolError("entry_id: no such entry"));
-        return profiles.findById(id, c.user().familyId()).orElseThrow(() -> new ToolError("entry_id: no such entry"));
+        return visible(c.user()).stream().filter(p -> p.id().equals(id)).findFirst()
+                .orElseThrow(() -> new ToolError("entry_id: no such entry"));
     }
 
     private LocalDate dayOfEntry(UUID entry) {

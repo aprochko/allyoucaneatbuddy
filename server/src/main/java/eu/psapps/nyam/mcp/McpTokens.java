@@ -117,4 +117,14 @@ public class McpTokens {
             throw new IllegalStateException(e);
         }
     }
+
+    /** Whether the person's assistant sees the whole family (true) or only their own profile (false, the default). */
+    public boolean family(UUID userId) {
+        return jdbc.sql("SELECT mcp_family FROM users WHERE id = ?").param(userId).query(Boolean.class).optional()
+                .orElse(false);
+    }
+
+    public void setFamily(UUID userId, boolean family) {
+        jdbc.sql("UPDATE users SET mcp_family = ? WHERE id = ?").params(family, userId).update();
+    }
 }

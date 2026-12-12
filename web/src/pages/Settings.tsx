@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api/client";
 import { Link } from "react-router";
-import { useAiSettings, useAiStatus, useAdminIssueMcpToken, useAdminMcpTokens, useAdminRevokeMcpToken, useAdminUsers, useAiUsage, useCreateFamily, useDeleteFamily, useFamilies, useIssueMcpToken, useMcpTokens, useMe, useRevokeMcpToken, useSetAiModel, type McpToken } from "../api/hooks";
+import { useAiSettings, useAiStatus, useAdminIssueMcpToken, useAdminMcpTokens, useAdminRevokeMcpToken, useAdminUsers, useAiUsage, useCreateFamily, useDeleteFamily, useFamilies, useIssueMcpToken, useMcpScope, useMcpTokens, useMe, useSetMcpScope, useRevokeMcpToken, useSetAiModel, type McpToken } from "../api/hooks";
 import { Icon } from "../components/Icon";
 import { Card, Screen } from "../components/Screen";
 import { t } from "../i18n";
@@ -199,6 +199,9 @@ function AssistantsCard() {
   const revokeAny = useAdminRevokeMcpToken();
   const issue = admin ? issueFor : issueOwn;
   const revoke = admin ? revokeAny : revokeOwn;
+  const scope = useMcpScope();
+  const setScope = useSetMcpScope();
+  const family = setScope.isPending ? setScope.variables : (scope.data?.family ?? false);
   const [who, setWho] = useState("");
   const forId = who || me?.id || "";
   const [label, setLabel] = useState("");
@@ -216,6 +219,11 @@ function AssistantsCard() {
       <div>
         <h2 className="text-lg font-bold">{t("mcp.title")}</h2>
         <p className="text-[13px] font-medium text-ink-2">{t(admin ? "mcp.adminHint" : "mcp.hint")}</p>
+      </div>
+      <div className="space-y-1.5">
+        <p className="text-[13px] font-semibold text-ink-2">{t("mcp.scope")}</p>
+        <Segmented<"own" | "family"> value={family ? "family" : "own"} options={["own", "family"]} label={(x) => t(`mcp.scope.${x}` as MessageKey)} onChange={(x) => setScope.mutate(x === "family")} />
+        <p className="text-xs text-ink-3">{t(family ? "mcp.scopeHint.family" : "mcp.scopeHint.own")}</p>
       </div>
       {made && (
         <div className="space-y-2 rounded-2xl bg-accent/10 p-3">

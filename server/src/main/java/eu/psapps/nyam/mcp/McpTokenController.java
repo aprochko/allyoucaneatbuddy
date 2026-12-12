@@ -47,6 +47,20 @@ public class McpTokenController {
         return new Issued(token, "/mcp/" + token);
     }
 
+    /** What the assistant sees: {@code family} — the whole family; else only the person's own profile. */
+    public record Scope(boolean family) {}
+
+    @GetMapping("/api/mcp-scope")
+    public Scope scope(@AuthenticationPrincipal AuthUser user) {
+        return new Scope(tokens.family(user.id()));
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/api/mcp-scope")
+    public Scope setScope(@AuthenticationPrincipal AuthUser user, @RequestBody Scope in) {
+        tokens.setFamily(user.id(), in.family());
+        return in;
+    }
+
     @DeleteMapping("/api/mcp-tokens/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void revoke(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {

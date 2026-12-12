@@ -424,6 +424,19 @@ export function useIssueMcpToken() {
   });
 }
 
+/** What the person's assistant sees: the whole family, or only their own diary (the default). */
+export function useMcpScope() {
+  return useQuery({ queryKey: ["mcp-scope"], queryFn: () => api<{ family: boolean }>("/api/mcp-scope") });
+}
+
+export function useSetMcpScope() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (family: boolean) => api<{ family: boolean }>("/api/mcp-scope", { method: "PUT", body: { family } }),
+    onSuccess: (r) => qc.setQueryData(["mcp-scope"], r),
+  });
+}
+
 export interface OwnedMcpToken extends McpToken {
   userId: string;
   userName: string;
