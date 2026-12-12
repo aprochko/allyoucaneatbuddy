@@ -53,8 +53,11 @@ public class WeekReviewer {
     private final NyamProperties.Ai config;
     private volatile AnthropicClient client;
 
-    public WeekReviewer(NyamProperties props) {
+    private final eu.psapps.nyam.ai.AiModel model;
+
+    public WeekReviewer(NyamProperties props, eu.psapps.nyam.ai.AiModel model) {
         this.config = props.ai();
+        this.model = model;
     }
 
     public boolean enabled() {
@@ -148,7 +151,7 @@ public class WeekReviewer {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai_disabled");
         }
         try {
-            var response = client().beta().messages().create(params(config.model(), ask));
+            var response = client().beta().messages().create(params(model.current(), ask));
             var stop = response.stopReason().orElse(null);
             if (BetaStopReason.REFUSAL.equals(stop) || BetaStopReason.MAX_TOKENS.equals(stop)) {
                 throw new ApiException(HttpStatus.BAD_GATEWAY, "ai_failed");

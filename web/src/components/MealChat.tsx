@@ -41,11 +41,14 @@ export function MealChat({
   day,
   meal: initialMeal,
   onSaved,
+  onMealChange,
   compact,
 }: {
   profileId: string;
   day: string;
   meal?: string;
+  /** The meal is chosen outside (above the chat): no chips of its own, a change goes there. */
+  onMealChange?: (key: string) => void;
   onSaved?: (day: string) => void;
   compact?: boolean;
 }) {
@@ -54,6 +57,7 @@ export function MealChat({
   const { data: slots } = useMealSlots(profileId);
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
   const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -65,6 +69,13 @@ export function MealChat({
   const chosenMeal = meal ?? (slots ? guessMeal(slots) : undefined);
 
   useEffect(() => setMeal(initialMeal), [initialMeal]);
+  // the field grows with what is typed, up to its max height
+  useEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    if (text) el.style.height = `${el.scrollHeight + 2}px`;
+  }, [text]);
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length, rows, recognize.isPending]);
@@ -141,7 +152,7 @@ export function MealChat({
   );
 
   return (
-    <div className="flex h-full flex-col">
+    <div className={`flex flex-col ${compact ? "h-full" : "min-h-[calc(100dvh-19rem)] lg:min-h-[calc(100dvh-16rem)]"}`}>
       <div className={`flex-1 space-y-3 ${compact ? "overflow-y-auto pr-1" : ""}`}>
         {messages.length === 0 && (
           <div className="rounded-3xl bg-accent/10 p-4 text-sm leading-relaxed">
@@ -215,7 +226,7 @@ export function MealChat({
                 {t("n.protein1")} {int(total.protein)} · {t("n.fat1")} {int(total.fat)} · {t("n.carbs1")} {int(total.carbs)}
               </span>
             </div>
-            {slots && (
+            {slots && !onMealChange && (
               <div className="mt-3">
                 <MealChips slots={slots} value={chosenMeal} onChange={setMeal} />
               </div>
@@ -234,7 +245,7 @@ export function MealChat({
         <div ref={endRef} />
       </div>
 
-      <form onSubmit={send} className={`${compact ? "mt-3" : "sticky bottom-24 mt-4"} glass rounded-[28px] p-2`}>
+      <form onSubmit={send} className={`${compact ? "mt-3" : "sticky bottom-[calc(88px+env(safe-area-inset-bottom))] mt-4 lg:bottom-6"} glass rounded-[28px] p-2`}>
         {photo && (
           <div className="relative mb-2 ml-1 w-fit">
             <img src={photo.url} alt="" className="h-20 rounded-2xl object-cover" />
@@ -249,8 +260,9 @@ export function MealChat({
             <Icon name="camera" size={20} />
           </button>
           <textarea
+            ref={textRef}
             rows={1}
-            className="field max-h-32 min-h-11 flex-1 resize-none !rounded-3xl !py-2.5"
+            className="field max-h-32 min-h-11 flex-1 resize-none overflow-y-auto !rounded-3xl !py-2.5 [scrollbar-width:none]"
             placeholder={rows ? t("chat.refine") : t("ai.textHint")}
             value={text}
             maxLength={1000}

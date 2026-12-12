@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api/client";
 import { Link } from "react-router";
+import { useAiSettings, useAiStatus, useMe, useSetAiModel } from "../api/hooks";
 import { Icon } from "../components/Icon";
 import { Card, Screen } from "../components/Screen";
 import { t } from "../i18n";
@@ -31,6 +32,7 @@ export function Settings() {
           </span>
           <Icon name="right" size={20} className="text-ink-3" />
         </Link>
+        <AiModelCard />
         <Card className="space-y-4">
           <h2 className="text-lg font-bold">{t("settings.look")}</h2>
           <div className="grid grid-cols-3 gap-3">
@@ -102,6 +104,55 @@ function PasswordCard() {
         {msg && <p className="text-sm font-semibold">{msg}</p>}
         <button className="btn w-full">{t("settings.password")}</button>
       </form>
+    </Card>
+  );
+}
+
+const MODEL_NAMES: Record<string, string> = {
+  "claude-sonnet-5-5": "Sonnet 5.5",
+  "claude-opus-5-5": "Opus 5.5",
+  "claude-haiku-5-5": "Haiku 5.5",
+};
+
+/** For admins: which Claude model recognizes food, reviews weeks and answers in the chat. */
+function AiModelCard() {
+  const { data: me } = useMe();
+  const { data: ai } = useAiStatus();
+  const admin = me?.role === "ADMIN" && !!ai?.enabled;
+  const { data: s } = useAiSettings(admin);
+  const set = useSetAiModel();
+  if (!admin || !s) return null;
+  return (
+    <Card className="space-y-3">
+      <div>
+        <h2 className="text-lg font-bold">{t("settings.aiModel")}</h2>
+        <p className="text-[13px] font-medium text-ink-2">{t("settings.aiModelHint")}</p>
+      </div>
+      <div className="grid grid-cols-3 gap-1 rounded-full bg-surface-3 p-1" role="radiogroup">
+        {s.choices.map((m) => (
+          <button
+            key={m}
+            role="radio"
+            aria-checked={s.model === m}
+            disabled={set.isPending}
+            onClick={() => set.mutate(m)}
+            className={`rounded-full py-2 text-sm font-bold transition ${s.model === m ? "bg-surface text-ink shadow-sm" : "text-ink-2"}`}
+          >
+            {MODEL_NAMES[m] ?? m}
+          </button>
+        ))}
+      </div>
+      <p className="text-xs font-semibold text-ink-3">
+        {t(`settings.aiModel.${s.model.includes("opus") ? "opus" : s.model.includes("haiku") ? "haiku" : "sonnet"}` as MessageKey)}
+        {s.chosen && s.model !== s.configured && (
+          <>
+            {" · "}
+            <button className="font-bold text-accent" onClick={() => set.mutate(null)}>
+              {t("settings.aiModelReset", { name: MODEL_NAMES[s.configured] ?? s.configured })}
+            </button>
+          </>
+        )}
+      </p>
     </Card>
   );
 }

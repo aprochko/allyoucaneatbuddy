@@ -52,8 +52,11 @@ public class Assistant {
     private final NyamProperties.Ai config;
     private volatile AnthropicClient client;
 
-    public Assistant(NyamProperties props) {
+    private final eu.psapps.nyam.ai.AiModel model;
+
+    public Assistant(NyamProperties props, eu.psapps.nyam.ai.AiModel model) {
         this.config = props.ai();
+        this.model = model;
     }
 
     static StructuredMessageCreateParams<Answer> params(String model, String context, List<Turn> turns) {
@@ -83,7 +86,7 @@ public class Assistant {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai_disabled");
         }
         try {
-            var response = client().beta().messages().create(params(config.model(), context, turns));
+            var response = client().beta().messages().create(params(model.current(), context, turns));
             var stop = response.stopReason().orElse(null);
             if (BetaStopReason.REFUSAL.equals(stop) || BetaStopReason.MAX_TOKENS.equals(stop)) {
                 throw new ApiException(HttpStatus.BAD_GATEWAY, "ai_failed");

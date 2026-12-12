@@ -23,7 +23,7 @@ export function AddFood() {
   const [params] = useSearchParams();
   const today = isoDay(new Date());
   const day = params.get("day") ?? today;
-  const meal = params.get("meal") ?? undefined;
+  const [mealPick, setMealPick] = useState<string | undefined>(params.get("meal") ?? undefined);
   const nav = useNavigate();
   const { data: ai } = useAiStatus();
   const [search, setSearch] = useState(false);
@@ -36,6 +36,9 @@ export function AddFood() {
   const editable = (profiles ?? []).filter((p) => p.editable);
   const done = (d: string) => nav(d === today ? "/" : `/?day=${d}`);
   const chat = ai?.enabled && !search;
+  const { data: slots } = useMealSlots(profile?.id);
+  // the chosen meal if this profile has it, else a guess from the time of day
+  const meal = slots ? (slots.some((s) => s.key === mealPick) ? mealPick : guessMeal(slots)) : undefined;
 
   return (
     <Screen
@@ -54,11 +57,17 @@ export function AddFood() {
         </div>
       )}
 
+      {profile && profile.editable && !creating && slots && slots.length > 1 && (
+        <div className="-mx-4 mb-4 overflow-x-auto px-4 [scrollbar-width:none]">
+          <MealChips slots={slots} value={meal} onChange={setMealPick} nowrap />
+        </div>
+      )}
+
       {profile && profile.editable && !picked && !creating && <FavoriteChips profileId={profile.id} day={day} meal={meal} />}
       {profile && profile.editable && !picked && !creating && <FrequentChips profileId={profile.id} day={day} meal={meal} />}
 
       {chat && profile ? (
-        <MealChat key={profile.id} profileId={profile.id} day={day} meal={meal} />
+        <MealChat key={profile.id} profileId={profile.id} day={day} meal={meal} onMealChange={setMealPick} />
       ) : picked && profile ? (
         <PickGrams food={picked} profileId={profile.id} day={day} meal={meal} onDone={done} onCancel={() => setPicked(null)} />
       ) : creating ? (
@@ -115,7 +124,7 @@ function PickGrams({
   food,
   profileId,
   day,
-  meal: initialMeal,
+  meal,
   onDone,
   onCancel,
 }: {
@@ -133,9 +142,6 @@ function PickGrams({
   const [typed, setGrams] = useState<number | null>(null);
   const grams = typed ?? usual ?? 100;
   const star = useSetFavorite(profileId);
-  const { data: slots } = useMealSlots(profileId);
-  const [picked, setMeal] = useState<string | undefined>(initialMeal);
-  const meal = picked ?? (slots ? guessMeal(slots) : undefined);
   const add = useAddMeal(profileId);
   const k = grams / 100;
 
@@ -187,11 +193,6 @@ function PickGrams({
         <Macro label={t("n.fat")} value={num(food.fat * k)} color="var(--fat)" />
         <Macro label={t("n.carbs")} value={num(food.carbs * k)} color="var(--carbs)" />
       </div>
-      {slots && (
-        <div className="mb-5">
-          <MealChips slots={slots} value={meal} onChange={setMeal} />
-        </div>
-      )}
       <button className="btn w-full" onClick={save} disabled={add.isPending || grams <= 0 || !meal}>
         <Icon name="check" size={18} /> {t("add.save")}
       </button>
@@ -326,7 +327,7 @@ function QuickChips({ profileId, day, meal, title, items: list, star }: { profil
         {star && <Icon name="star" size={14} filled className="text-[var(--energy)]" />}
         {title}
       </h2>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [mask-image:linear-gradient(to_right,transparent,black_1rem,black_calc(100%-2rem),transparent)] [scrollbar-width:none]">
         {list.map((f) => (
           <button
             key={f.foodId}

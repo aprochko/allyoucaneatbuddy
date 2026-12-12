@@ -358,3 +358,22 @@ export function useAsk(profileId: string | undefined) {
     mutationFn: (body: { day: string; messages: AskMessage[] }) => api<AskReply>(`/api/profiles/${profileId}/assistant`, { body }),
   });
 }
+
+export interface AiSettings {
+  model: string;
+  configured: string;
+  chosen: boolean;
+  choices: string[];
+}
+
+export function useAiSettings(enabled: boolean) {
+  return useQuery({ queryKey: ["admin-ai"], enabled, queryFn: () => api<AiSettings>("/api/admin/ai") });
+}
+
+export function useSetAiModel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (model: string | null) => api<AiSettings>("/api/admin/ai", { method: "PUT", body: { model } }),
+    onSuccess: (s) => qc.setQueryData(["admin-ai"], s),
+  });
+}

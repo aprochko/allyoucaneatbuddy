@@ -58,8 +58,11 @@ public class FoodRecognizer {
     private final NyamProperties.Ai config;
     private volatile AnthropicClient client;
 
-    public FoodRecognizer(NyamProperties props) {
+    private final eu.psapps.nyam.ai.AiModel model;
+
+    public FoodRecognizer(NyamProperties props, eu.psapps.nyam.ai.AiModel model) {
         this.config = props.ai();
+        this.model = model;
     }
 
     public boolean enabled() {
@@ -71,7 +74,7 @@ public class FoodRecognizer {
         if (!enabled()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai_disabled");
         }
-        var params = params(config.model(), images, ask);
+        var params = params(model.current(), images, ask);
         try {
             var response = client().beta().messages().create(params);
             var stop = response.stopReason().orElse(null);
