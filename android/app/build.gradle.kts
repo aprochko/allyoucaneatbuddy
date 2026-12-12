@@ -27,13 +27,26 @@ android {
             "\"" + providers.gradleProperty("nyam.server").getOrElse("https://nyam.psapps.eu") + "\"")
     }
 
-    // One debug key for every build (as ps:link): a newer debug APK installs over an older one. Not a secret.
+    // Debug: one key for every machine (as ps:link), not a secret. Release: the app's own key, which only
+    // scripts/publish-dist.sh opens (android/release.p12.enc with PSDISK_KEY, scripts/android-signing.sh) and hands
+    // over in NYAM_APK_KEYSTORE / NYAM_APK_PASSWORD; without them a release build is signed with the debug key and
+    // is for testing only (phones would not take it as an update of the published app).
+    val releaseKeystore = providers.environmentVariable("NYAM_APK_KEYSTORE").orNull
     signingConfigs {
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+        }
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storeType = "PKCS12"
+                storePassword = providers.environmentVariable("NYAM_APK_PASSWORD").get()
+                keyAlias = "nyam"
+                keyPassword = providers.environmentVariable("NYAM_APK_PASSWORD").get()
+            }
         }
     }
 
@@ -42,7 +55,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
         }
     }
 
