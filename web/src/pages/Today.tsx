@@ -62,7 +62,43 @@ export function Today() {
             </aside>
           )}
         </div>
+        {side && <div className="h-16 lg:hidden" />}
       </Screen>
+      {side && profile && <ChatBar profileId={profile.id} day={day} />}
+    </>
+  );
+}
+
+/**
+ * On phones the chat lives in a bar above the tab bar: «what did you eat?» is one tap away, and the day stays under
+ * the sheet, filling in as the chat adds food.
+ */
+function ChatBar({ profileId, day }: { profileId: string; day: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-20 flex justify-center px-4 lg:hidden">
+        <button
+          onClick={() => {
+            setOpen(true);
+            navigator.vibrate?.(8);
+          }}
+          className="float press pointer-events-auto flex w-full max-w-xl items-center gap-3 rounded-full py-2 pl-2 pr-4 text-left"
+        >
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-accent-ink">
+            <Icon name="sparkle" size={20} />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink-2">{t("today.chatBar")}</span>
+          <Icon name="camera" size={22} className="shrink-0 text-ink-3" />
+        </button>
+      </div>
+      {open && (
+        <Sheet title={t("chat.title")} onClose={() => setOpen(false)}>
+          <div className="flex h-[70dvh] flex-col">
+            <MealChat profileId={profileId} day={day} compact />
+          </div>
+        </Sheet>
+      )}
     </>
   );
 }
