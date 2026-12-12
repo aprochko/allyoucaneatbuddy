@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- web/public/icon.svg, inside the adaptive icon's safe zone -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="768" android:viewportHeight="768">
+    <group android:translateX="128" android:translateY="112">
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M256,120 a150,150 0 1,1 0,300 a150,150 0 1,1 0,-300z" />
+        <path android:strokeColor="#34D399" android:strokeWidth="22" android:strokeLineCap="round"
+            android:trimPathEnd="0.7"
+            android:pathData="M256,166 a104,104 0 1,1 0,208 a104,104 0 1,1 0,-208" />
+        <path android:fillColor="#0F172A"
+            android:pathData="M214,236 a14,14 0 1,1 0,28 a14,14 0 1,1 0,-28z M298,236 a14,14 0 1,1 0,28 a14,14 0 1,1 0,-28z" />
+        <path android:strokeColor="#0F172A" android:strokeWidth="14" android:strokeLineCap="round"
+            android:pathData="M206,300 q50,46 100,0" />
+    </group>
+</vector>
