@@ -48,7 +48,20 @@ public class DiaryController {
             @DecimalMin("0") @DecimalMax("100") double carbs,
             @DecimalMin("0") @DecimalMax("100") Double sugar,
             @DecimalMin("0") @DecimalMax("100") Double fiber,
-            @DecimalMin("0") @DecimalMax("100") Double salt) {}
+            @DecimalMin("0") @DecimalMax("100") Double salt,
+            /** mg per 100 g */
+            @DecimalMin("0") @DecimalMax("1000") Double caffeine) {
+
+        public Estimate(String name, double kcal, double protein, double fat, double carbs, Double sugar, Double fiber,
+                Double salt) {
+            this(name, kcal, protein, fat, carbs, sugar, fiber, salt, null);
+        }
+
+        java.util.Map<String, Double> nutrients() {
+            return caffeine == null || caffeine <= 0 ? java.util.Map.of()
+                    : java.util.Map.of(eu.psapps.nyam.nutrition.Nutrients.CAFFEINE, caffeine);
+        }
+    }
 
     public record EntryInput(
             LocalDate day,
@@ -117,11 +130,24 @@ public class DiaryController {
             throw ApiException.bad("food_required");
         }
         String name = e.name().strip();
-        return foods.findAiByName(name).orElseGet(() -> {
+        return foods.findAiByName(name).map(f -> withCaffeine(f, e)).orElseGet(() -> {
             Food f = new Food(null, "AI", name, null, null, e.kcal(), e.protein(), e.fat(), e.carbs(), e.sugar(),
-                    e.fiber(), e.salt(), java.util.Map.of());
+                    e.fiber(), e.salt(), e.nutrients());
             return foods.findById(foods.insert(f, user)).orElseThrow();
         });
+    }
+
+    /** An AI food kept before caffeine was counted learns it from the new estimate. */
+    private Food withCaffeine(Food f, Estimate e) {
+        if (e.nutrients().isEmpty() || f.nutrients().containsKey(eu.psapps.nyam.nutrition.Nutrients.CAFFEINE)) {
+            return f;
+        }
+        var n = new java.util.LinkedHashMap<>(f.nutrients());
+        n.putAll(e.nutrients());
+        Food g = new Food(f.id(), f.source(), f.name(), f.brand(), f.barcode(), f.kcal(), f.protein(), f.fat(),
+                f.carbs(), f.sugar(), f.fiber(), f.salt(), n);
+        foods.update(f.id(), g);
+        return g;
     }
 
     @PostMapping("/api/profiles/{profileId}/meals")

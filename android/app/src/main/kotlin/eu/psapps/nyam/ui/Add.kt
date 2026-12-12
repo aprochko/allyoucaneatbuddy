@@ -218,7 +218,8 @@ fun AddScreen(state: AppState, dayArg: String?, mealArg: String?, onDone: () -> 
                             if (f != null) ItemInput(foodId = f.id, grams = r.grams)
                             else ItemInput(estimate = NamedEstimate(r.item.name, r.item.estimate.kcal,
                                 r.item.estimate.protein, r.item.estimate.fat, r.item.estimate.carbs,
-                                r.item.estimate.sugar, r.item.estimate.fiber, r.item.estimate.salt), grams = r.grams)
+                                r.item.estimate.sugar, r.item.estimate.fiber, r.item.estimate.salt,
+                                r.item.estimate.caffeine), grams = r.grams)
                         }
                         if (save(items, "PHOTO".takeIf { photoIds.isNotEmpty() } ?: "TEXT", prompt, photoIds)) onDone()
                     }

@@ -22,6 +22,7 @@ export function Welcome() {
       ) : (
         <>
           <GoalForm
+            female={body.sex === "FEMALE"}
             teen={ageOf(body.birthDate) < 18}
             title={t("goal.title")}
             initial={null}

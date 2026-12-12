@@ -69,8 +69,10 @@ export interface ProfileInput {
 }
 
 export type Pace = "SLOW" | "NORMAL" | "FAST";
-export type Focus = "MORE_PROTEIN" | "MORE_FIBER" | "LESS_SUGAR" | "LESS_SALT" | "MORE_VEGETABLES" | "SPORT" | "ROUTINE";
-export const FOCUSES: Focus[] = ["MORE_PROTEIN", "MORE_FIBER", "MORE_VEGETABLES", "LESS_SUGAR", "LESS_SALT", "SPORT", "ROUTINE"];
+export type Focus = "MORE_PROTEIN" | "MORE_FIBER" | "LESS_SUGAR" | "LESS_SALT" | "MORE_VEGETABLES" | "SPORT" | "ROUTINE" | "BREASTFEEDING" | "CAFFEINE";
+export const FOCUSES: Focus[] = ["MORE_PROTEIN", "MORE_FIBER", "MORE_VEGETABLES", "LESS_SUGAR", "LESS_SALT", "CAFFEINE", "BREASTFEEDING", "SPORT", "ROUTINE"];
+/** foods.nutrients key of caffeine, mg */
+export const CAFFEINE = "caffeine_mg";
 
 export interface GoalInput {
   goal: Goal;
@@ -113,6 +115,8 @@ export interface Estimate {
   sugar: number;
   fiber: number;
   salt: number;
+  /** mg per 100 g; null when none */
+  caffeine?: number | null;
 }
 
 export interface RecognizedItem {
@@ -142,6 +146,8 @@ export interface Targets {
   freeSugarMaxG: number;
   saltMaxG: number;
   waterMl: number;
+  /** EFSA: 400 mg, 200 while breastfeeding, about 3 mg/kg under 18 */
+  caffeineMaxMg: number;
   micro: Record<string, number>;
   bmrFormula: string;
   notes: string[];
@@ -394,7 +400,9 @@ export interface AskMessage {
 }
 
 export interface Proposal {
-  kind: "SET_GRAMS" | "DELETE_ITEM" | "MOVE_ENTRY";
+  kind: "SET_GRAMS" | "DELETE_ITEM" | "MOVE_ENTRY" | "SET_GOAL";
+  /** SET_GOAL: the whole new goal setting, applied as a new goal period from today */
+  goal: GoalInput | null;
   entryId: string;
   itemId: string | null;
   label: string;

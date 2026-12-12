@@ -13,6 +13,13 @@ public enum Focus {
     LESS_SUGAR,
     /** Salt at most 5 g instead of 6. */
     LESS_SALT,
+    /**
+     * Breastfeeding (DGE/EFSA): +500 kcal and +23 g protein a day, more drinks, the lactation references for iodine,
+     * folate and others, a slow pace when losing, caffeine at most 200 mg. Also shows caffeine on the day.
+     */
+    BREASTFEEDING,
+    /** Show caffeine on the day against its limit. */
+    CAFFEINE,
     MORE_VEGETABLES,
     SPORT,
     ROUTINE

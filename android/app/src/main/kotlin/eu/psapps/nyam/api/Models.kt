@@ -48,6 +48,7 @@ data class Amounts(
     val sugar: Double = 0.0,
     val fiber: Double = 0.0,
     val salt: Double = 0.0,
+    val nutrients: Map<String, Double> = emptyMap(),
 )
 
 @Serializable
@@ -71,6 +72,8 @@ data class Targets(
     val carbsG: Double = 0.0,
     val fiberG: Double = 0.0,
     val waterMl: Int = 0,
+    val caffeineMaxMg: Double = 400.0,
+    val notes: List<String> = emptyList(),
 )
 
 @Serializable
@@ -110,6 +113,8 @@ data class Estimate(
     val sugar: Double? = null,
     val fiber: Double? = null,
     val salt: Double? = null,
+    /** mg per 100 g */
+    val caffeine: Double? = null,
 )
 
 @Serializable
@@ -130,6 +135,7 @@ data class NamedEstimate(
     val sugar: Double? = null,
     val fiber: Double? = null,
     val salt: Double? = null,
+    val caffeine: Double? = null,
 )
 
 /** One item to log: a food from the database, or the recognizer's estimate per 100 g. */

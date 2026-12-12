@@ -21,6 +21,9 @@ public final class Nutrients {
     public static final String VITAMIN_B12 = "vitamin_b12_ug";
     public static final String VITAMIN_C = "vitamin_c_mg";
 
+    /** Not a reference to reach but a limit: see DailyTargets.caffeineMaxMg. Kept by foods like the others. */
+    public static final String CAFFEINE = "caffeine_mg";
+
     public static final List<String> TRACKED = List.of(CALCIUM, IRON, IODINE, VITAMIN_D, MAGNESIUM, POTASSIUM, ZINC,
             FOLATE, VITAMIN_B12, VITAMIN_C);
 }

@@ -27,7 +27,7 @@ public class OpenFoodFacts {
 
     /** What the database knows of a product: values per 100 g, or only a name when it has no nutrition facts. */
     public record Product(String name, String brand, Double kcal, Double protein, Double fat, Double carbs,
-            Double sugar, Double fiber, Double salt) {
+            Double sugar, Double fiber, Double salt, Double caffeineMg) {
 
         public boolean complete() {
             return name != null && kcal != null && protein != null && fat != null && carbs != null;
@@ -98,13 +98,25 @@ public class OpenFoodFacts {
             salt = sodium == null ? null : Math.round(sodium * 2.5 * 100) / 100.0;
         }
         return Optional.of(new Product(name, brand, kcal, number(n, "proteins_100g"), number(n, "fat_100g"),
-                number(n, "carbohydrates_100g"), number(n, "sugars_100g"), number(n, "fiber_100g"), salt));
+                number(n, "carbohydrates_100g"), number(n, "sugars_100g"), number(n, "fiber_100g"), salt,
+                caffeine(n)));
     }
 
     /** The values a food stores, from a complete product. */
     static Food food(String barcode, Product p) {
         return new Food(null, "OFF", p.name(), p.brand(), barcode, p.kcal(), p.protein(), p.fat(), p.carbs(),
-                p.sugar(), p.fiber(), p.salt(), Map.of());
+                p.sugar(), p.fiber(), p.salt(),
+                p.caffeineMg() == null ? Map.of() : Map.of(eu.psapps.nyam.nutrition.Nutrients.CAFFEINE, p.caffeineMg()));
+    }
+
+    /** OFF keeps caffeine in grams per 100 g, sometimes in mg with caffeine_unit. */
+    static Double caffeine(JsonNode n) {
+        Double v = number(n, "caffeine_100g");
+        if (v == null || v <= 0) {
+            return null;
+        }
+        double mg = "mg".equalsIgnoreCase(text(n, "caffeine_unit")) && v > 1 ? v : v * 1000;
+        return mg > 1000 ? null : Math.round(mg * 10) / 10.0;
     }
 
     private static String first(JsonNode node, String... fields) {

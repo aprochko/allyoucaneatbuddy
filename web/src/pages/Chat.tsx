@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 import { ApiError } from "../api/client";
-import { useAiStatus, useAsk, useEditEntry, useMe, useMealSlots, useProfiles } from "../api/hooks";
-import type { AskMessage, MealSlot, Proposal } from "../api/types";
+import { useAiStatus, useAsk, useEditEntry, useMe, useMealSlots, useProfiles, useSaveGoal } from "../api/hooks";
+import type { AskMessage, GoalInput, MealSlot, Proposal } from "../api/types";
 import { Icon } from "../components/Icon";
 import { ProfileChips } from "../components/ProfileChips";
 import { Card, Screen } from "../components/Screen";
@@ -60,6 +60,15 @@ function Talk({ profileId, editable, day }: { profileId: string; editable: boole
   const ask = useAsk(profileId);
   const { data: slots } = useMealSlots(profileId);
   const endRef = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLTextAreaElement | null>(null);
+  // The field grows with the text (up to max-h), so a long question is never cut.
+  const grow = (el: HTMLTextAreaElement | null) => {
+    area.current = el;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + 2}px`;
+  };
+  useEffect(() => grow(area.current), [text]);
 
   useEffect(() => {
     sessionStorage.setItem(storeKey(profileId, day), JSON.stringify(shown));
@@ -119,7 +128,7 @@ function Talk({ profileId, editable, day }: { profileId: string; editable: boole
             <div key={turn} className="rise max-w-[92%] space-y-2">
               <div className="glass whitespace-pre-line rounded-3xl rounded-bl-lg px-4 py-3 text-[15px] font-medium leading-[22px]">{m.text}</div>
               {m.proposals?.map((p, i) => (
-                <ProposalCard key={i} p={p} slots={slots ?? []} onApplied={() => markApplied(turn, i)} />
+                <ProposalCard key={i} p={p} profileId={profileId} slots={slots ?? []} onApplied={() => markApplied(turn, i)} />
               ))}
             </div>
           ),
@@ -144,10 +153,15 @@ function Talk({ profileId, editable, day }: { profileId: string; editable: boole
         <div ref={endRef} />
       </div>
 
-      <form onSubmit={(e) => send(text, e)} className="glass sticky bottom-[calc(96px+env(safe-area-inset-bottom))] mt-4 flex items-end gap-2 rounded-[28px] p-2 lg:bottom-6">
+      <div
+        className="sticky bottom-0 -mx-4 mt-4 px-4 pt-3 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-6"
+        style={{ background: "linear-gradient(to bottom, transparent, var(--bg) 18px)" }}
+      >
+      <form onSubmit={(e) => send(text, e)} className="glass flex items-end gap-2 rounded-[28px] p-2">
         <textarea
+          ref={grow}
           rows={1}
-          className="field max-h-32 min-h-11 flex-1 resize-none !rounded-3xl !py-2.5"
+          className="field max-h-32 min-h-11 flex-1 resize-none !rounded-3xl !py-2.5 leading-6"
           placeholder={t("ask.placeholder")}
           value={text}
           maxLength={2000}
@@ -163,22 +177,34 @@ function Talk({ profileId, editable, day }: { profileId: string; editable: boole
           <Icon name="send" size={20} />
         </button>
       </form>
+      </div>
     </div>
   );
 }
 
-function ProposalCard({ p, slots, onApplied }: { p: Proposal & { applied?: boolean }; slots: MealSlot[]; onApplied: () => void }) {
+function goalText(g: GoalInput) {
+  const parts = [t(`goal.${g.goal}` as MessageKey)];
+  if (g.goal !== "MAINTAIN") parts.push(t(`pace.${g.pace}` as MessageKey).toLowerCase());
+  if (g.targetWeightKg) parts.push(t("ask.goalWeight", { kg: num(g.targetWeightKg) }));
+  if (g.focus.length) parts.push(t("ask.goalFocus", { list: g.focus.map((f) => t(`focus.${f}` as MessageKey).toLowerCase()).join(", ") }));
+  return t("ask.setGoal", { what: parts.join(", ") });
+}
+
+function ProposalCard({ p, profileId, slots, onApplied }: { p: Proposal & { applied?: boolean }; profileId: string; slots: MealSlot[]; onApplied: () => void }) {
   const edit = useEditEntry();
-  const busy = edit.grams.isPending || edit.removeItem.isPending || edit.move.isPending;
+  const saveGoal = useSaveGoal(profileId);
+  const busy = edit.grams.isPending || edit.removeItem.isPending || edit.move.isPending || saveGoal.isPending;
   const [failed, setFailed] = useState(false);
   const slot = (key: string | null) => mealName(slots.find((s) => s.key === key), key ?? "");
   const text =
-    p.kind === "SET_GRAMS"
+    p.kind === "SET_GOAL" && p.goal
+      ? goalText(p.goal)
+      : p.kind === "SET_GRAMS"
       ? t("ask.setGrams", { name: p.label, from: num(p.fromGrams), to: num(p.grams) })
       : p.kind === "DELETE_ITEM"
         ? t("ask.delete", { name: p.label })
         : t("ask.move", { name: p.label, meal: slot(p.meal) });
-  const icon = p.kind === "SET_GRAMS" ? "edit" : p.kind === "DELETE_ITEM" ? "trash" : "move";
+  const icon = p.kind === "SET_GRAMS" || p.kind === "SET_GOAL" ? "edit" : p.kind === "DELETE_ITEM" ? "trash" : "move";
 
   async function apply() {
     setFailed(false);
@@ -186,6 +212,7 @@ function ProposalCard({ p, slots, onApplied }: { p: Proposal & { applied?: boole
       if (p.kind === "SET_GRAMS" && p.itemId) await edit.grams.mutateAsync({ entryId: p.entryId, itemId: p.itemId, grams: p.grams });
       else if (p.kind === "DELETE_ITEM" && p.itemId) await edit.removeItem.mutateAsync({ entryId: p.entryId, itemId: p.itemId });
       else if (p.kind === "MOVE_ENTRY" && p.meal) await edit.move.mutateAsync({ entryId: p.entryId, meal: p.meal });
+      else if (p.kind === "SET_GOAL" && p.goal) await saveGoal.mutateAsync(p.goal);
       navigator.vibrate?.(10);
       onApplied();
     } catch {

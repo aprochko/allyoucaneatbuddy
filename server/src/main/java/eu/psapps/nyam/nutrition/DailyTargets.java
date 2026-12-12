@@ -18,6 +18,8 @@ public record DailyTargets(
         double freeSugarMaxG,
         double saltMaxG,
         int waterMl,
+        /** EFSA: adults 400 mg a day, breastfeeding 200, under 18 about 3 mg per kg. */
+        double caffeineMaxMg,
         Map<String, Double> micro,
         String bmrFormula,
         List<String> notes) {}

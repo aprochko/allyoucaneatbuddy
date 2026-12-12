@@ -63,6 +63,22 @@ public final class ReferenceValues {
         return v;
     }
 
+    /** Drinks on top while breastfeeding (DGE: about 0.7 l more water a day for the milk). */
+    public static final int LACTATION_WATER_ML = 700;
+
+    /**
+     * The breastfeeding references (DGE): where they are higher than the person's own, they replace them. Iodine 260 µg
+     * (DGE also advises a supplement of 100 µg, a matter for the doctor), folate 450 µg, B12 5.5 µg, vitamin C 125 mg,
+     * iron 16, zinc 11, magnesium 390, potassium 4400, calcium 1000.
+     */
+    public static Map<String, Double> lactation(Map<String, Double> own) {
+        Map<String, Double> v = new LinkedHashMap<>(own);
+        Map.of(CALCIUM, 1000.0, IRON, 16.0, IODINE, 260.0, MAGNESIUM, 390.0, POTASSIUM, 4400.0, ZINC, 11.0,
+                FOLATE, 450.0, VITAMIN_B12, 5.5, VITAMIN_C, 125.0, VITAMIN_D, 20.0)
+                .forEach((k, x) -> v.merge(k, x, Math::max));
+        return v;
+    }
+
     /** Recommended drinks per day, ml (DGE): teens 13–14 about 1.3 l, otherwise about 1.5 l. */
     public static int waterMl(int age) {
         return age < 15 ? 1300 : 1500;

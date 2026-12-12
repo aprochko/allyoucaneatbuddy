@@ -42,7 +42,13 @@ public class AssistantController {
 
     /** {@code label}: what the item is, as the diary shows it. */
     public record Proposal(Answer.Kind kind, UUID entryId, UUID itemId, String label, double fromGrams, double grams,
-            String meal, String fromMeal) {}
+            String meal, String fromMeal, eu.psapps.nyam.goal.GoalController.GoalInput goal) {
+
+        Proposal(Answer.Kind kind, UUID entryId, UUID itemId, String label, double fromGrams, double grams,
+                String meal, String fromMeal) {
+            this(kind, entryId, itemId, label, fromGrams, grams, meal, fromMeal, null);
+        }
+    }
 
     public record Reply(String reply, List<Proposal> proposals) {}
 
@@ -55,10 +61,12 @@ public class AssistantController {
     private final Assistant assistant;
 
     private final eu.psapps.nyam.ai.AiUsage usage;
+    private final eu.psapps.nyam.goal.GoalRepository goals;
 
     public AssistantController(ProfileAccess access, DiaryController diary, StatsService stats, Assistant assistant,
-            eu.psapps.nyam.ai.AiUsage usage) {
+            eu.psapps.nyam.ai.AiUsage usage, eu.psapps.nyam.goal.GoalRepository goals) {
         this.usage = usage;
+        this.goals = goals;
         this.access = access;
         this.diary = diary;
         this.stats = stats;
@@ -76,14 +84,50 @@ public class AssistantController {
         var refs = refs(day.entries());
         var week = stats.stats(user, p, in.day().minusDays(6), in.day());
         var audience = ReviewController.audience(user, p, in.day());
-        String context = context(p, in.day(), day, refs, week, audience, canEdit, stats.zone());
+        var period = goals.activeOn(id, in.day()).orElse(null);
+        String context = context(p, in.day(), day, refs, week, audience, canEdit, stats.zone(), period);
         var turns = in.messages().stream().map(m -> new Assistant.Turn(m.fromPerson(), m.text())).toList();
         Answer a = usage.as(user.id(), "assistant", () -> assistant.answer(context, turns));
         if (a.offTopic()) {
             usage.offTopic(user.id(), "assistant");
             return new Reply(a.reply(), List.of());
         }
-        return new Reply(a.reply(), canEdit ? proposals(a.changes(), refs, day.meals()) : List.of());
+        if (!canEdit) {
+            return new Reply(a.reply(), List.of());
+        }
+        var out = proposals(a.changes(), refs, day.meals());
+        if (audience != WeekReviewer.Audience.TEEN) {
+            goal(a.goals(), p, period).ifPresent(out::add);
+        }
+        return new Reply(a.reply(), out);
+    }
+
+    /** The model's goal setting when it is sane and differs from the current one. Pure. */
+    static java.util.Optional<Proposal> goal(List<Answer.GoalChange> changes, Profile p,
+            eu.psapps.nyam.goal.GoalPeriod current) {
+        if (changes == null || changes.isEmpty() || changes.getFirst() == null || changes.getFirst().goal() == null) {
+            return java.util.Optional.empty();
+        }
+        var g = changes.getFirst();
+        var focus = new java.util.TreeSet<eu.psapps.nyam.nutrition.Focus>();
+        if (g.focus() != null) {
+            g.focus().stream().filter(java.util.Objects::nonNull).forEach(focus::add);
+        }
+        if (p.sex() != eu.psapps.nyam.nutrition.Sex.FEMALE) {
+            focus.remove(eu.psapps.nyam.nutrition.Focus.BREASTFEEDING);
+        }
+        var pace = g.goal() == eu.psapps.nyam.nutrition.Goal.MAINTAIN || g.pace() == null
+                ? eu.psapps.nyam.nutrition.Pace.NORMAL : g.pace();
+        Double weight = g.goal() != eu.psapps.nyam.nutrition.Goal.MAINTAIN && g.targetWeightKg() >= 20
+                && g.targetWeightKg() <= 300 ? Math.round(g.targetWeightKg() * 10) / 10.0 : null;
+        var in = new eu.psapps.nyam.goal.GoalController.GoalInput(g.goal(), pace, weight, java.util.Set.copyOf(focus),
+                current == null ? null : current.note());
+        if (current != null && current.goal() == in.goal() && current.pace() == in.pace()
+                && java.util.Objects.equals(current.targetWeightKg(), in.targetWeightKg())
+                && current.focus().equals(in.focus())) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(new Proposal(Answer.Kind.SET_GOAL, null, null, p.name(), 0, 0, null, null, in));
     }
 
     static List<Ref> refs(List<DiaryRepository.Entry> entries) {
@@ -120,8 +164,9 @@ public class AssistantController {
                         && meals.stream().anyMatch(m -> m.key().equals(c.meal()))
                         ? new Proposal(c.kind(), r.entry().id(), null, label, r.item().grams(), 0, c.meal(), from)
                         : null;
+                case SET_GOAL -> null;
             };
-            boolean dup = p != null && out.stream().anyMatch(o -> o.entryId().equals(p.entryId())
+            boolean dup = p != null && out.stream().anyMatch(o -> java.util.Objects.equals(o.entryId(), p.entryId())
                     && java.util.Objects.equals(o.itemId(), p.itemId()) && o.kind() == p.kind());
             if (p != null && !dup) {
                 out.add(p);
@@ -145,7 +190,7 @@ public class AssistantController {
 
     /** What the model knows: who, which day, the numbered items, totals against targets, the week. Pure. */
     static String context(Profile p, LocalDate day, DiaryController.DayView d, List<Ref> refs, StatsView week,
-            WeekReviewer.Audience audience, boolean canEdit, ZoneId zone) {
+            WeekReviewer.Audience audience, boolean canEdit, ZoneId zone, eu.psapps.nyam.goal.GoalPeriod period) {
         var s = new StringBuilder();
         int age = p.ageOn(day);
         s.append(switch (audience) {
@@ -173,10 +218,12 @@ public class AssistantController {
                 var a = r.item().amounts();
                 String meal = d.meals().stream().filter(m -> m.key().equals(r.entry().meal())).findFirst()
                         .map(AssistantController::mealName).orElse(r.entry().meal());
+                Double caf = a.nutrients().get(eu.psapps.nyam.nutrition.Nutrients.CAFFEINE);
                 s.append(String.format(Locale.ROOT, "#%d [%s, %s] %s — %.0f г: %.0f ккал, Б %.1f, Ж %.1f, У %.1f, "
-                                + "клетчатка %.1f, сахар %.1f%n", i + 1, meal,
+                                + "клетчатка %.1f, сахар %.1f%s%n", i + 1, meal,
                         r.entry().eatenAt().atZone(zone).toLocalTime().format(time), r.item().name(),
-                        r.item().grams(), a.kcal(), a.protein(), a.fat(), a.carbs(), a.fiber(), a.sugar()));
+                        r.item().grams(), a.kcal(), a.protein(), a.fat(), a.carbs(), a.fiber(), a.sugar(),
+                        caf == null ? "" : String.format(Locale.ROOT, ", кофеин %.0f мг", caf)));
             }
         }
         var t = d.targets();
@@ -186,6 +233,10 @@ public class AssistantController {
                         + "сахар %.0f г (ориентир до %.0f г), соль %.1f г (до %.1f г).%n", tot.kcal(), t.kcal(),
                 tot.protein(), t.proteinG(), tot.fat(), t.fatG(), tot.carbs(), t.carbsG(), tot.fiber(), t.fiberG(),
                 tot.sugar(), t.freeSugarMaxG(), tot.salt(), t.saltMaxG()));
+        s.append(String.format(Locale.ROOT, "Кофеин за день: %.0f мг (до %.0f мг; считается только у продуктов, где "
+                        + "он известен). Вода: цель %d мл.%n",
+                tot.nutrients().getOrDefault(eu.psapps.nyam.nutrition.Nutrients.CAFFEINE, 0.0), t.caffeineMaxMg(),
+                t.waterMl()));
         if (week.fullDays() > 0) {
             var a = week.avg();
             s.append(String.format(Locale.ROOT, "Неделя %s – %s: полных дней %d из 7; в среднем за полный день "
@@ -197,12 +248,28 @@ public class AssistantController {
                         week.top().kcal().stream().limit(8).map(StatsView.Source::name).toList())).append(".\n");
             }
         }
-        if (audience == WeekReviewer.Audience.SELF && p.goal() != null) {
-            s.append("Цель: ").append(switch (p.goal()) {
+        var goal = period != null ? period.goal() : p.goal();
+        if (audience != WeekReviewer.Audience.TEEN && goal != null) {
+            s.append("Цель: ").append(switch (goal) {
                 case LOSE -> "снизить вес";
                 case GAIN -> "набрать вес";
                 default -> "поддерживать вес";
             }).append(".\n");
+            s.append("Текущая настройка целей: goal=").append(goal);
+            if (period != null) {
+                s.append(", pace=").append(period.pace()).append(", targetWeightKg=")
+                        .append(period.targetWeightKg() == null ? "нет" : period.targetWeightKg())
+                        .append(", focus=").append(period.focus().stream().map(Enum::name).sorted().toList());
+            }
+            s.append(". Вес в профиле ").append(p.weightKg()).append(" кг, пол ").append(p.sex()).append(".\n");
+            if (t.notes().contains(eu.psapps.nyam.nutrition.TargetCalculator.NOTE_BREASTFEEDING)) {
+                s.append("Цели уже учитывают грудное вскармливание (DGE).\n");
+            }
+            if (!canEdit) {
+                s.append("Цели собеседнику только для чтения.\n");
+            }
+        } else if (audience == WeekReviewer.Audience.TEEN) {
+            s.append("Цели не меняй и не предлагай.\n");
         }
         return s.toString();
     }

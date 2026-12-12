@@ -96,6 +96,7 @@ export function NewMember() {
       ) : (
         <>
           <GoalForm
+            female={body.sex === "FEMALE"}
             teen={ageOf(body.birthDate) < 18}
             title={t("goal.leadOther", { name: body.name })}
             initial={null}
@@ -243,6 +244,7 @@ function GoalEdit({ profile: p, onDone }: { profile: Profile; onDone: () => void
   return (
     <Screen title={p.name} onBack={onDone}>
       <GoalForm
+        female={p.sex === "FEMALE"}
         teen={p.teen}
         title={p.me ? t("goal.title") : t("goal.leadOther", { name: p.name })}
         initial={current ? { goal: current.goal, pace: current.pace, targetWeightKg: current.targetWeightKg, focus: current.focus, note: current.note } : null}
@@ -259,6 +261,7 @@ function GoalEdit({ profile: p, onDone }: { profile: Profile; onDone: () => void
 
 /** The goal questionnaire: what, how fast, the weight wanted, what else matters. */
 export function GoalForm({
+  female,
   teen,
   title,
   initial,
@@ -266,6 +269,8 @@ export function GoalForm({
   onSubmit,
   onBack,
 }: {
+  /** false hides «breastfeeding» */
+  female?: boolean;
   teen: boolean;
   title: string;
   initial: GoalInput | null;
@@ -326,7 +331,7 @@ export function GoalForm({
       <Card className="space-y-3">
         <h3 className="font-bold">{t("goal.focus")}</h3>
         <div className="flex flex-wrap gap-2">
-          {FOCUSES.map((f) => (
+          {FOCUSES.filter((f) => f !== "BREASTFEEDING" || (female !== false && !teen)).map((f) => (
             <button
               type="button"
               key={f}

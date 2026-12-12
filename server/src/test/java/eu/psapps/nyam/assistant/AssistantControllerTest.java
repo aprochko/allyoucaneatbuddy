@@ -81,12 +81,12 @@ class AssistantControllerTest {
     }
 
     String context(Profile p, Audience audience, boolean canEdit) {
-        var targets = new DailyTargets(2180, 1400, 2100, 100, 73, 282, 30, 50, 6, 1500, Map.of(), "mifflin", List.of());
+        var targets = new DailyTargets(2180, 1400, 2100, 100, 73, 282, 30, 50, 6, 1500, 400, Map.of(), "mifflin", List.of());
         var day = new DiaryController.DayView(DAY, MEALS, List.of(breakfast, lunch),
                 breakfast.items().get(0).amounts().plus(breakfast.items().get(1).amounts())
                         .plus(lunch.items().getFirst().amounts()), targets);
         return AssistantController.context(p, DAY, day, refs, WeekReviewerTest.week(Goal.LOSE), audience, canEdit,
-                ZoneId.of("Europe/Berlin"));
+                ZoneId.of("Europe/Berlin"), null);
     }
 
     @Test
@@ -115,5 +115,33 @@ class AssistantControllerTest {
         String body = params.toString();
         assertThat(body.toLowerCase()).contains("low");
         assertThat(body).contains("борщ был 400 г", "Предлагаю поправить", "и что на ужин?", "server-side-fallback");
+    }
+
+    @Test
+    void aGoalProposalKeepsSaneValuesAndSkipsNoChange() {
+        var p = person(LocalDate.of(1990, 1, 1));
+        var current = new eu.psapps.nyam.goal.GoalPeriod(UUID.randomUUID(), p.id(), DAY, Goal.LOSE,
+                eu.psapps.nyam.nutrition.Pace.NORMAL, 55.0, java.util.Set.of(eu.psapps.nyam.nutrition.Focus.MORE_FIBER),
+                "после родов");
+        var same = new Answer.GoalChange(Goal.LOSE, eu.psapps.nyam.nutrition.Pace.NORMAL, 55,
+                List.of(eu.psapps.nyam.nutrition.Focus.MORE_FIBER));
+        assertThat(AssistantController.goal(List.of(same), p, current)).isEmpty();
+        var bf = new Answer.GoalChange(Goal.LOSE, eu.psapps.nyam.nutrition.Pace.NORMAL, 55,
+                List.of(eu.psapps.nyam.nutrition.Focus.MORE_FIBER, eu.psapps.nyam.nutrition.Focus.BREASTFEEDING,
+                        eu.psapps.nyam.nutrition.Focus.CAFFEINE));
+        var out = AssistantController.goal(List.of(bf), p, current).orElseThrow();
+        assertThat(out.kind()).isEqualTo(Kind.SET_GOAL);
+        assertThat(out.goal().focus()).contains(eu.psapps.nyam.nutrition.Focus.BREASTFEEDING,
+                eu.psapps.nyam.nutrition.Focus.CAFFEINE, eu.psapps.nyam.nutrition.Focus.MORE_FIBER);
+        assertThat(out.goal().note()).isEqualTo("после родов");
+        assertThat(AssistantController.goal(List.of(new Answer.GoalChange(Goal.MAINTAIN, null, 400, List.of())), p,
+                current).orElseThrow().goal().targetWeightKg()).isNull();
+        assertThat(AssistantController.goal(List.of(), p, current)).isEmpty();
+    }
+
+    @Test
+    void contextShowsTheGoalSettingAndCaffeine() {
+        String c = context(person(LocalDate.of(1990, 1, 1)), Audience.SELF, true);
+        assertThat(c).contains("Текущая настройка целей: goal=LOSE").contains("Кофеин за день: 0 мг (до 400 мг");
     }
 }

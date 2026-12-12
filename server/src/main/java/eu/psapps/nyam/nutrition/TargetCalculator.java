@@ -16,6 +16,13 @@ public final class TargetCalculator {
 
     public static final String NOTE_CLAMPED_TO_BMR = "target_clamped_to_bmr";
     public static final String NOTE_TEEN_REFERENCES = "teen_references";
+    public static final String NOTE_BREASTFEEDING = "breastfeeding";
+    /** The day shows caffeine against its limit (focus CAFFEINE or BREASTFEEDING). */
+    public static final String NOTE_TRACK_CAFFEINE = "track_caffeine";
+
+    /** DGE: extra energy and protein a day while breastfeeding (first months, fully breastfed). */
+    static final double LACTATION_KCAL = 500;
+    static final double LACTATION_PROTEIN_G = 23;
 
     public static DailyTargets compute(Person p) {
         List<String> notes = new ArrayList<>();
@@ -25,12 +32,21 @@ public final class TargetCalculator {
         if (teen) {
             notes.add(NOTE_TEEN_REFERENCES);
         }
+        boolean lactation = p.focus().contains(Focus.BREASTFEEDING) && p.sex() == Sex.FEMALE;
+        if (lactation) {
+            notes.add(NOTE_BREASTFEEDING);
+        }
+        if (lactation || p.focus().contains(Focus.CAFFEINE)) {
+            notes.add(NOTE_TRACK_CAFFEINE);
+        }
 
+        // While breastfeeding the milk needs the extra energy on top; losing weight stays slow (about 0.5 kg a week
+        // at most), so the deficit is the slow one whatever pace was chosen.
         double kcal = switch (p.goal()) {
             case MAINTAIN -> tee;
-            case LOSE -> tee - deficit(p.pace(), tee, teen);
+            case LOSE -> tee - deficit(lactation ? Pace.SLOW : p.pace(), tee, teen);
             case GAIN -> tee + surplus(p.pace(), teen);
-        };
+        } + (lactation ? LACTATION_KCAL : 0);
         if (kcal < bmr) {
             kcal = bmr;
             notes.add(NOTE_CLAMPED_TO_BMR);
@@ -47,7 +63,7 @@ public final class TargetCalculator {
         if (p.focus().contains(Focus.MORE_PROTEIN)) {
             proteinPerKg = Math.max(proteinPerKg, teen ? 1.2 : 1.4);
         }
-        double protein = round1(proteinPerKg * p.weightKg());
+        double protein = round1(proteinPerKg * p.weightKg() + (lactation ? LACTATION_PROTEIN_G : 0));
         double fat = round1(kcal * 0.30 / 9);
         double carbs = round1(Math.max(0, kcal - protein * 4 - fat * 9) / 4);
         double fiber = (teen ? Math.max(20, Math.round(kcal / 1000 * 10)) : 30)
@@ -65,8 +81,10 @@ public final class TargetCalculator {
                 fiber,
                 round1(kcal * sugarShare / 4),
                 salt,
-                ReferenceValues.waterMl(p.ageYears()),
-                ReferenceValues.micro(p.sex(), p.ageYears()),
+                ReferenceValues.waterMl(p.ageYears()) + (lactation ? ReferenceValues.LACTATION_WATER_ML : 0),
+                lactation ? 200 : teen ? Math.round(3 * p.weightKg()) : 400,
+                lactation ? ReferenceValues.lactation(ReferenceValues.micro(p.sex(), p.ageYears()))
+                        : ReferenceValues.micro(p.sex(), p.ageYears()),
                 p.ageYears() >= 18 ? "mifflin_st_jeor" : "schofield",
                 List.copyOf(notes));
     }

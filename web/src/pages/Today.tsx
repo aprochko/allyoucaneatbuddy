@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useAddMeal, useAiStatus, useDay, useDeleteMeal, useEditEntry, useLastMeal, useMe, useProfiles, useRepeatMeal, useStats, useTips } from "../api/hooks";
-import type { Amounts, DayView, Entry, MealSlot, Profile } from "../api/types";
+import { CAFFEINE, type Amounts, type DayView, type Entry, type MealSlot, type Profile } from "../api/types";
 import { Icon } from "../components/Icon";
 import { MacroBar } from "../components/MacroBar";
 import { MealChat } from "../components/MealChat";
@@ -201,6 +201,13 @@ function Hero({ day, hideNumbers, onOpen }: { day: DayView; hideNumbers: boolean
             <Legend color="var(--energy)" label={t("today.eatenShort")} value={hideNumbers ? "" : `${int(s.kcal)}`} />
             <Legend color="var(--protein)" label={t("n.protein")} value={hideNumbers ? "" : `${int(s.protein)}/${int(g.proteinG)} ${t("n.g")}`} />
             <Legend color="var(--fiber)" label={t("n.fiber")} value={hideNumbers ? "" : `${int(s.fiber)}/${int(g.fiberG)} ${t("n.g")}`} />
+            {g.notes.includes("track_caffeine") && (
+              <Legend
+                color="var(--warn)"
+                label={t("n.caffeine")}
+                value={hideNumbers ? "" : `${int(s.nutrients[CAFFEINE] ?? 0)}/${int(g.caffeineMaxMg)} ${t("n.mg")}`}
+              />
+            )}
           </ul>
         </div>
       </div>

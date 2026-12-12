@@ -147,6 +147,9 @@ fun TodayScreen(state: AppState, onAdd: (day: String, meal: String?) -> Unit) {
                     NutrientBar("Жиры", v.totals.fat, v.targets.fatG, "г", c.fat)
                     NutrientBar("Углеводы", v.totals.carbs, v.targets.carbsG, "г", c.carbs)
                     NutrientBar("Клетчатка", v.totals.fiber, v.targets.fiberG, "г", c.fiber)
+                    if ("track_caffeine" in v.targets.notes) {
+                        NutrientBar("Кофеин", v.totals.nutrients["caffeine_mg"] ?: 0.0, v.targets.caffeineMaxMg, "мг", c.energy)
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))

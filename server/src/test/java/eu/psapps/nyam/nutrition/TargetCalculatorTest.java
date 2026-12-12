@@ -82,4 +82,40 @@ class TargetCalculatorTest {
         assertThat(focused.freeSugarMaxG()).isCloseTo(plain.freeSugarMaxG() / 2, within(0.1));
         assertThat(focused.saltMaxG()).isEqualTo(5.0);
     }
+
+    @Test
+    void breastfeedingAddsEnergyProteinDrinksAndLimitsCaffeine() {
+        var base = new Person(Sex.FEMALE, 32, 60, 165, 1.5, Goal.MAINTAIN, Pace.NORMAL, Set.of());
+        var bf = new Person(Sex.FEMALE, 32, 60, 165, 1.5, Goal.MAINTAIN, Pace.NORMAL, Set.of(Focus.BREASTFEEDING));
+        var a = TargetCalculator.compute(base);
+        var b = TargetCalculator.compute(bf);
+        assertThat(b.kcal() - a.kcal()).isEqualTo(500);
+        assertThat(b.proteinG() - a.proteinG()).isCloseTo(23, within(0.01));
+        assertThat(b.waterMl() - a.waterMl()).isEqualTo(700);
+        assertThat(a.caffeineMaxMg()).isEqualTo(400);
+        assertThat(b.caffeineMaxMg()).isEqualTo(200);
+        assertThat(b.micro().get(Nutrients.IODINE)).isEqualTo(260.0);
+        assertThat(b.micro().get(Nutrients.FOLATE)).isEqualTo(450.0);
+        assertThat(b.notes()).contains(TargetCalculator.NOTE_BREASTFEEDING, TargetCalculator.NOTE_TRACK_CAFFEINE);
+        assertThat(a.notes()).doesNotContain(TargetCalculator.NOTE_TRACK_CAFFEINE);
+    }
+
+    @Test
+    void breastfeedingLosesSlowly() {
+        var fast = new Person(Sex.FEMALE, 32, 75, 165, 1.5, Goal.LOSE, Pace.FAST, Set.of(Focus.BREASTFEEDING));
+        var t = TargetCalculator.compute(fast);
+        // the slow deficit (10 % of TEE, at most 300) and +500 for the milk
+        assertThat(t.kcal() - t.tee()).isBetween(190, 310);
+    }
+
+    @Test
+    void caffeineFocusOnlyShowsIt() {
+        var p = new Person(Sex.MALE, 40, 80, 180, 1.5, Goal.MAINTAIN, Pace.NORMAL, Set.of(Focus.CAFFEINE));
+        var t = TargetCalculator.compute(p);
+        assertThat(t.notes()).contains(TargetCalculator.NOTE_TRACK_CAFFEINE);
+        assertThat(t.kcal()).isEqualTo(TargetCalculator.compute(new Person(Sex.MALE, 40, 80, 180, 1.5,
+                Goal.MAINTAIN)).kcal());
+        assertThat(TargetCalculator.compute(new Person(Sex.FEMALE, 15, 50, 160, 1.5, Goal.MAINTAIN)).caffeineMaxMg())
+                .isEqualTo(150);
+    }
 }

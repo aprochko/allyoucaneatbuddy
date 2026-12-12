@@ -28,5 +28,8 @@ public record Recognition(
             @JsonPropertyDescription("sugars, g per 100 g") double sugar100,
             @JsonPropertyDescription("dietary fiber, g per 100 g") double fiber100,
             @JsonPropertyDescription("salt (not sodium), g per 100 g") double salt100,
+            @JsonPropertyDescription("caffeine, mg per 100 g (coffee drinks, tea, cola, energy drinks, chocolate, "
+                    + "cocoa); 0 when there is none. Espresso about 210, filter coffee 40, cappuccino 30, black tea 20, "
+                    + "green tea 12, cola 10, energy drink 32, dark chocolate 80.") double caffeineMg100,
             @JsonPropertyDescription("0..1: how sure the identification and the amount are") double confidence) {}
 }

@@ -38,8 +38,9 @@ public class AiController {
     /** A recognized item: the estimate always, {@code food} when a database food matches the name. */
     public record ItemView(String name, double grams, double confidence, Food food, Estimate estimate) {}
 
+    /** {@code caffeine}: mg per 100 g, null when the food has none. */
     public record Estimate(double kcal, double protein, double fat, double carbs, double sugar, double fiber,
-            double salt) {}
+            double salt, Double caffeine) {}
 
     /** {@code photoIds}: every photo of this conversation, to send back with the next message and with the meal. */
     public record RecognitionView(List<ItemView> items, String comment, List<UUID> photoIds) {}
@@ -132,7 +133,7 @@ public class AiController {
                 .map(i -> new ItemView(i.name().strip(), Math.round(i.grams()), clamp(i.confidence()),
                         foods.bestMatch(i.name(), MATCH, user.familyId()).orElse(null),
                         new Estimate(i.kcal100(), i.protein100(), i.fat100(), i.carbs100(), i.sugar100(),
-                                i.fiber100(), i.salt100())))
+                                i.fiber100(), i.salt100(), caffeine(i.caffeineMg100()))))
                 .toList();
         return new RecognitionView(found, r.comment() == null || r.comment().isBlank() ? null : r.comment().strip(),
                 ids);
@@ -164,6 +165,10 @@ public class AiController {
         return new LabelView(found, blank(l.name()), blank(l.brand()), kcal, value(l.protein100(), 100),
                 value(l.fat100(), 100), value(l.carbs100(), 100), value(l.sugar100(), 100), value(l.fiber100(), 100),
                 value(l.salt100(), 100), blank(l.comment()));
+    }
+
+    static Double caffeine(double mg100) {
+        return mg100 > 0 && mg100 <= 1000 && !Double.isNaN(mg100) ? Math.round(mg100 * 10) / 10.0 : null;
     }
 
     private static Double value(double v, double max) {
