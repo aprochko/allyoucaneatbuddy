@@ -166,7 +166,7 @@ private fun KcalBars(s: Stats) {
     if (days.size <= 7) {
         Row(Modifier.fillMaxWidth()) {
             days.forEach { d ->
-                Text(weekday(LocalDate.parse(d.date)).take(2), Modifier.weight(1f), color = c.ink3,
+                Text(LocalDate.parse(d.date).dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.forLanguageTag("ru")), Modifier.weight(1f), color = c.ink3,
                     style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
