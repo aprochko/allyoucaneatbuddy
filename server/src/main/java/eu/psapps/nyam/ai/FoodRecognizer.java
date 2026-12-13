@@ -141,9 +141,44 @@ public class FoodRecognizer {
             false and say in the comment what to photograph.
             - The comment: one short sentence in Russian, or an empty string.""";
 
+    /**
+     * A structured answer with photos, for features that bring their own rules (the meal planner). {@code timeout}:
+     * a week's plan is long, so it gets more time than a single meal.
+     */
+    public <T> T ask(Class<T> type, String system, List<Image> images, String question, long maxTokens,
+            BetaOutputConfig.Effort effort, Duration timeout) {
+        if (!enabled()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai_disabled");
+        }
+        List<BetaContentBlockParam> content = new ArrayList<>();
+        for (Image image : images) {
+            content.add(BetaContentBlockParam.ofImage(BetaBase64ImageSource.builder()
+                    .mediaType(BetaBase64ImageSource.MediaType.of(image.mediaType()))
+                    .data(Base64.getEncoder().encodeToString(image.data()))
+                    .build()));
+        }
+        content.add(BetaContentBlockParam.ofText(question));
+        var b = MessageCreateParams.builder()
+                .model(model.current())
+                .maxTokens(maxTokens)
+                .system(system)
+                .outputConfig(StructuredOutputConfig.<T>builder().format(type).effort(effort).build())
+                .addUserMessageOfContentBlockParams(content);
+        if (FALLBACK_MODELS.stream().anyMatch(model.current()::startsWith)) {
+            b.addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01).fallbacksDefault();
+        }
+        return run(b.build(), timeout);
+    }
+
     private <T> T run(StructuredMessageCreateParams<T> params) {
+        return run(params, null);
+    }
+
+    private <T> T run(StructuredMessageCreateParams<T> params, Duration timeout) {
         try {
-            var response = client().beta().messages().create(params);
+            var response = timeout == null ? client().beta().messages().create(params)
+                    : client().beta().messages().create(params,
+                            com.anthropic.core.RequestOptions.builder().timeout(timeout).build());
             usage.record(response.model().asString(), response.usage());
             var stop = response.stopReason().orElse(null);
             if (BetaStopReason.REFUSAL.equals(stop)) {

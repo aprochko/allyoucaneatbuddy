@@ -154,6 +154,23 @@ public class DiaryController {
     @Transactional
     public DayView add(@AuthenticationPrincipal AuthUser user, @PathVariable UUID profileId,
             @Valid @RequestBody EntryInput in) {
+        LocalDate day = insert(user, profileId, in);
+        return day(user, profileId, day);
+    }
+
+    /** Logs an entry and returns its id (the meal planner marks its portion eaten with it). */
+    @Transactional
+    public UUID insertEntry(AuthUser user, UUID profileId, EntryInput in) {
+        return insertWithId(user, profileId, in);
+    }
+
+    private LocalDate insert(AuthUser user, UUID profileId, EntryInput in) {
+        insertWithId(user, profileId, in);
+        Instant at = in.eatenAt() == null ? Instant.now() : in.eatenAt();
+        return in.day() == null ? LocalDate.ofInstant(at, props.zone()) : in.day();
+    }
+
+    private UUID insertWithId(AuthUser user, UUID profileId, EntryInput in) {
         access.write(user, profileId);
         Instant at = in.eatenAt() == null ? Instant.now() : in.eatenAt();
         LocalDate day = in.day() == null ? LocalDate.ofInstant(at, props.zone()) : in.day();
@@ -168,7 +185,7 @@ public class DiaryController {
             Food food = food(item, user);
             diary.insertItem(entry, position++, food.id(), food.name(), item.grams(), Amounts.of(food, item.grams()));
         }
-        return day(user, profileId, day);
+        return entry;
     }
 
     @PutMapping("/api/meals/{entryId}/items/{itemId}")

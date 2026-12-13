@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
-import type { AskMessage, AskReply, DayView, Dish, DishInput, Favorite, FamilyMember, Food, Frequent, GoalInput, GoalPeriod, ItemInput, LastMeal, Me, MealSlot, MealType, Profile, ProfileInput, Recognition, Stats, Targets, Tip, WaterView, UserView, Weight, WeekReview } from "./types";
+import type { AskMessage, AskReply, DayView, Dish, DishInput, Favorite, FamilyMember, Food, Frequent, GoalInput, GoalPeriod, ItemInput, LastMeal, Me, MealSlot, MealType, Profile, ProfileInput, Recognition, Stats, Targets, Tip, WaterView, UserView, Weight, WeekReview, PlanDish, PlanItem, PlanJob, PlanNow, PlanView, Prefs, ShoppingItem } from "./types";
 
 export function useMe() {
   return useQuery({
@@ -511,5 +511,172 @@ export function useSetShowFamily() {
   return useMutation({
     mutationFn: (showFamily: boolean) => api<Me>("/api/auth/header", { method: "PUT", body: { showFamily } }),
     onSuccess: (me) => qc.setQueryData(["me"], me),
+  });
+}
+
+// --- the meal planner ---------------------------------------------------------------------------------------------
+
+export function usePlan(from?: string, days = 7) {
+  return useQuery({
+    queryKey: ["plan", from ?? "", days],
+    queryFn: () => api<PlanView>(`/api/plan?days=${days}${from ? `&from=${from}` : ""}`),
+  });
+}
+
+/** While a week's plan is being made: asks every few seconds, then refreshes the plan. */
+export function usePlanJob(running: boolean) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: ["plan-job"],
+    queryFn: async () => {
+      const job = await api<PlanJob | null>("/api/plan/job");
+      if (job && job.status !== "RUNNING") qc.invalidateQueries({ queryKey: ["plan"] });
+      return job;
+    },
+    enabled: running,
+    refetchInterval: (q) => (q.state.data && q.state.data.status !== "RUNNING" ? false : 4000),
+  });
+}
+
+export interface PlanAsk {
+  photos: Blob[];
+  message: string;
+  profileIds: string[];
+}
+
+function planForm(a: PlanAsk) {
+  const f = new FormData();
+  a.photos.forEach((p, i) => f.append("photo", p, `photo-${i}.jpg`));
+  if (a.message.trim()) f.append("message", a.message.trim());
+  a.profileIds.forEach((id) => f.append("profileIds", id));
+  return f;
+}
+
+export function usePlanNow() {
+  return useMutation({
+    mutationFn: (a: PlanAsk & { meal: string; day: string }) => {
+      const f = planForm(a);
+      f.append("meal", a.meal);
+      f.append("day", a.day);
+      return api<PlanNow>("/api/plan/now", { method: "POST", body: f });
+    },
+  });
+}
+
+export function useStartWeek() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (a: PlanAsk & { meals: string[]; from: string }) => {
+      const f = planForm(a);
+      a.meals.forEach((m) => f.append("meals", m));
+      f.append("from", a.from);
+      return api<PlanJob>("/api/plan/week", { method: "POST", body: f });
+    },
+    onSuccess: (job) => {
+      qc.setQueryData(["plan-job"], job);
+      qc.invalidateQueries({ queryKey: ["plan"] });
+    },
+  });
+}
+
+function usePlanRefresh() {
+  const qc = useQueryClient();
+  return () => {
+    qc.invalidateQueries({ queryKey: ["plan"] });
+  };
+}
+
+export function useAddPlanItem() {
+  const refresh = usePlanRefresh();
+  return useMutation({
+    mutationFn: (body: { day: string; meal: string; dish: PlanDish; portions: { profileId: string; grams: number }[] }) =>
+      api<PlanItem>("/api/plan/items", { method: "POST", body }),
+    onSuccess: refresh,
+  });
+}
+
+export function useDeletePlanItem() {
+  const refresh = usePlanRefresh();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/api/plan/items/${id}`, { method: "DELETE" }),
+    onSuccess: refresh,
+  });
+}
+
+export function useReplacePlanItem() {
+  const refresh = usePlanRefresh();
+  return useMutation({
+    mutationFn: ({ id, message }: { id: string; message: string }) =>
+      api<PlanItem>(`/api/plan/items/${id}/replace`, { method: "POST", body: { message } }),
+    onSuccess: refresh,
+  });
+}
+
+export function usePlanGrams() {
+  const refresh = usePlanRefresh();
+  return useMutation({
+    mutationFn: ({ id, profileId, grams }: { id: string; profileId: string; grams: number }) =>
+      api<PlanItem>(`/api/plan/items/${id}/portions/${profileId}`, { method: "PUT", body: { grams } }),
+    onSuccess: refresh,
+  });
+}
+
+/** A planned portion into the diary. */
+export function useEatPlanned() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, profileId, grams }: { id: string; profileId: string; grams?: number }) =>
+      api<PlanItem>(`/api/plan/items/${id}/eaten`, { method: "POST", body: { profileId, grams } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["plan"] });
+      qc.invalidateQueries({ queryKey: ["day"] });
+      qc.invalidateQueries({ queryKey: ["stats"] });
+      qc.invalidateQueries({ queryKey: ["tips"] });
+    },
+  });
+}
+
+function useShoppingSet() {
+  const qc = useQueryClient();
+  return (list: ShoppingItem[]) => {
+    qc.setQueriesData<PlanView>({ queryKey: ["plan"] }, (v) => (v ? { ...v, shopping: list } : v));
+  };
+}
+
+export function useShopping() {
+  const set = useShoppingSet();
+  return {
+    add: useMutation({
+      mutationFn: (body: { name: string; grams?: number | null }) => api<ShoppingItem[]>("/api/shopping", { method: "POST", body }),
+      onSuccess: set,
+    }),
+    done: useMutation({
+      mutationFn: ({ id, done }: { id: string; done: boolean }) => api<ShoppingItem[]>(`/api/shopping/${id}`, { method: "PUT", body: { done } }),
+      onSuccess: set,
+    }),
+    remove: useMutation({
+      mutationFn: (id: string) => api<ShoppingItem[]>(`/api/shopping/${id}`, { method: "DELETE" }),
+      onSuccess: set,
+    }),
+    clearDone: useMutation({
+      mutationFn: () => api<ShoppingItem[]>("/api/shopping", { method: "DELETE" }),
+      onSuccess: set,
+    }),
+  };
+}
+
+export function usePrefs(profileId: string | undefined) {
+  return useQuery({
+    queryKey: ["prefs", profileId],
+    queryFn: () => api<Prefs>(`/api/profiles/${profileId}/prefs`),
+    enabled: !!profileId,
+  });
+}
+
+export function useSetPrefs(profileId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Prefs) => api<Prefs>(`/api/profiles/${profileId}/prefs`, { method: "PUT", body }),
+    onSuccess: (p) => qc.setQueryData(["prefs", profileId], p),
   });
 }

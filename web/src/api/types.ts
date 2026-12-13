@@ -416,3 +416,96 @@ export interface AskReply {
   reply: string;
   proposals: Proposal[];
 }
+
+// --- the meal planner ---------------------------------------------------------------------------------------------
+
+export type PlanMeal = "BREAKFAST" | "LUNCH" | "DINNER" | "SNACK";
+export const PLAN_MEALS: PlanMeal[] = ["BREAKFAST", "LUNCH", "DINNER", "SNACK"];
+
+export interface PlanIngredient {
+  name: string;
+  grams: number;
+  atHome?: boolean;
+}
+
+/** grams null: this person should not eat now (their day is full) */
+export interface PlanPortion {
+  profileId: string;
+  name: string;
+  grams: number | null;
+  entryId: string | null;
+}
+
+/** A dish the planner proposes; values per 100 g of the finished dish */
+export interface PlanDish {
+  name: string;
+  kcal100: number;
+  protein100: number;
+  fat100: number;
+  carbs100: number;
+  sugar100: number;
+  fiber100: number;
+  salt100: number;
+  ingredients: PlanIngredient[];
+  yieldGrams: number;
+  why: string | null;
+  portions: PlanPortion[];
+}
+
+export interface PlanNow {
+  dishes: PlanDish[];
+  home: { name: string; grams: number }[];
+  comment: string | null;
+}
+
+export interface PlanItem {
+  id: string;
+  day: string;
+  meal: PlanMeal;
+  name: string;
+  kcal100: number;
+  protein100: number;
+  fat100: number;
+  carbs100: number;
+  fiber100: number;
+  ingredients: PlanIngredient[];
+  yieldGrams: number;
+  note: string | null;
+  portions: PlanPortion[];
+}
+
+export interface PlanPersonDay {
+  profileId: string;
+  name: string;
+  plannedKcal: number;
+  expectedKcal: number;
+  status: "LOW" | "OK" | "HIGH";
+}
+
+export interface ShoppingItem {
+  id: string;
+  name: string;
+  grams: number | null;
+  done: boolean;
+}
+
+export interface PlanJob {
+  id: string;
+  status: "RUNNING" | "DONE" | "FAILED";
+  error: string | null;
+  comment: string | null;
+}
+
+export interface PlanView {
+  from: string;
+  to: string;
+  items: PlanItem[];
+  days: { day: string; people: PlanPersonDay[] }[];
+  shopping: ShoppingItem[];
+  job: PlanJob | null;
+}
+
+export interface Prefs {
+  dislikes: string;
+  likes: string;
+}

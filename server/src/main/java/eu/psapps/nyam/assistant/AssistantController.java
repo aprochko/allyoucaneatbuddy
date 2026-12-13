@@ -62,9 +62,12 @@ public class AssistantController {
 
     private final eu.psapps.nyam.ai.AiUsage usage;
     private final eu.psapps.nyam.goal.GoalRepository goals;
+    private final eu.psapps.nyam.plan.PlanRepository plans;
 
     public AssistantController(ProfileAccess access, DiaryController diary, StatsService stats, Assistant assistant,
-            eu.psapps.nyam.ai.AiUsage usage, eu.psapps.nyam.goal.GoalRepository goals) {
+            eu.psapps.nyam.ai.AiUsage usage, eu.psapps.nyam.goal.GoalRepository goals,
+            eu.psapps.nyam.plan.PlanRepository plans) {
+        this.plans = plans;
         this.usage = usage;
         this.goals = goals;
         this.access = access;
@@ -85,7 +88,10 @@ public class AssistantController {
         var week = stats.stats(user, p, in.day().minusDays(6), in.day());
         var audience = ReviewController.audience(user, p, in.day());
         var period = goals.activeOn(id, in.day()).orElse(null);
-        String context = context(p, in.day(), day, refs, week, audience, canEdit, stats.zone(), period);
+        var prefs = plans.prefs(id);
+        String context = context(p, in.day(), day, refs, week, audience, canEdit, stats.zone(), period)
+                + (prefs.dislikes().isBlank() ? "" : "Не ест / аллергия: " + prefs.dislikes() + ". Соблюдай строго.\n")
+                + (prefs.likes().isBlank() ? "" : "Любит: " + prefs.likes() + ".\n");
         var turns = in.messages().stream().map(m -> new Assistant.Turn(m.fromPerson(), m.text())).toList();
         Answer a = usage.as(user.id(), "assistant", () -> assistant.answer(context, turns));
         if (a.offTopic()) {

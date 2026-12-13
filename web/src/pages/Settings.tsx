@@ -23,6 +23,16 @@ export function Settings() {
   return (
     <Screen title={t("settings.title")}>
       <div className="space-y-4">
+        <Link to="/family" className="glass rise press flex items-center gap-3 rounded-3xl p-4">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl text-accent" style={{ background: "var(--accent-soft)" }}>
+            <Icon name="family" size={22} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-extrabold">{t("settings.family")}</span>
+            <span className="block text-[13px] font-medium text-ink-2">{t("settings.familyHint")}</span>
+          </span>
+          <Icon name="right" size={20} className="text-ink-3" />
+        </Link>
         <Link to="/dishes" className="glass rise press flex items-center gap-3 rounded-3xl p-4">
           <span className="grid size-11 shrink-0 place-items-center rounded-2xl text-accent" style={{ background: "var(--accent-soft)" }}>
             <Icon name="bowl" size={22} />

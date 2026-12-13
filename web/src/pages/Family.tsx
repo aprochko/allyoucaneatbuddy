@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ApiError } from "../api/client";
-import { useDeleteProfile, useFamilyOverview, useGoals, useMe, useProfiles, useRemoveAccess, useSaveGoal, useSaveProfile, useSetAccess, useTargets } from "../api/hooks";
+import { usePrefs, useSetPrefs, useDeleteProfile, useFamilyOverview, useGoals, useMe, useProfiles, useRemoveAccess, useSaveGoal, useSaveProfile, useSetAccess, useTargets } from "../api/hooks";
 import { FOCUSES, type Focus, type Goal, type GoalInput, type GoalPeriod, type Pace, type Profile, type ProfileInput, type Sex, type TeenView } from "../api/types";
 import { Icon } from "../components/Icon";
 import { MealsEditor } from "../components/MealsEditor";
@@ -140,6 +140,7 @@ export function Member() {
         <GoalHistory profile={p} onChange={p.editable ? () => setMode("goal") : undefined} />
         <BodyCard profile={p} onEdit={p.editable ? () => setMode("body") : undefined} />
         <MealsEditor profileId={p.id} editable={p.editable} />
+        <PrefsCard profile={p} />
         {parent && <AccessCard profile={p} />}
       </div>
     </Screen>
@@ -685,5 +686,35 @@ function Bar({ value, target, color, label }: { value: number; target: number; c
         <div className="h-full rounded-full" style={{ width: `${Math.min(100, (value / (target || 1)) * 100)}%`, background: color }} />
       </div>
     </div>
+  );
+}
+
+/** What a person does not eat or likes: the planner and the assistant keep to it. */
+function PrefsCard({ profile }: { profile: Profile }) {
+  const { data } = usePrefs(profile.id);
+  const save = useSetPrefs(profile.id);
+  const [draft, setDraft] = useState<{ dislikes: string; likes: string } | null>(null);
+  const v = draft ?? data ?? { dislikes: "", likes: "" };
+  const changed = draft != null && (draft.dislikes !== (data?.dislikes ?? "") || draft.likes !== (data?.likes ?? ""));
+  return (
+    <Card className="space-y-3">
+      <div>
+        <h2 className="text-lg font-bold">{t("prefs.title")}</h2>
+        <p className="text-[13px] font-medium text-ink-2">{t("prefs.hint")}</p>
+      </div>
+      <label className="block">
+        <span className="mb-1 block text-[13px] font-semibold text-ink-2">{t("prefs.dislikes")}</span>
+        <input className="field w-full" disabled={!profile.editable} placeholder={t("prefs.dislikesPlaceholder")} value={v.dislikes} maxLength={500} onChange={(e) => setDraft({ ...v, dislikes: e.target.value })} />
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-[13px] font-semibold text-ink-2">{t("prefs.likes")}</span>
+        <input className="field w-full" disabled={!profile.editable} placeholder={t("prefs.likesPlaceholder")} value={v.likes} maxLength={500} onChange={(e) => setDraft({ ...v, likes: e.target.value })} />
+      </label>
+      {profile.editable && changed && (
+        <button className="btn w-full" disabled={save.isPending} onClick={() => save.mutate(v, { onSuccess: () => setDraft(null) })}>
+          {t("prefs.save")}
+        </button>
+      )}
+    </Card>
   );
 }

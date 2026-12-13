@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { useAddMeal, useAiStatus, useDay, useDeleteMeal, useEditEntry, useLastMeal, useMe, useProfiles, useRepeatMeal, useStats, useTips } from "../api/hooks";
+import { useAddMeal, useAiStatus, useEatPlanned, usePlan, useDay, useDeleteMeal, useEditEntry, useLastMeal, useMe, useProfiles, useRepeatMeal, useStats, useTips } from "../api/hooks";
 import { CAFFEINE, type Amounts, type DayView, type Entry, type MealSlot, type Profile } from "../api/types";
 import { Icon } from "../components/Icon";
 import { MacroBar } from "../components/MacroBar";
@@ -329,6 +329,7 @@ function MealSection({ slot, data, profile, day, today, hideNumbers, onDelete }:
           </Link>
         )}
       </div>
+      {profile.editable && <Planned slot={slot} profile={profile} day={day} />}
       {entries.length === 0 ? (
         profile.editable ? (
           <EmptyMeal slot={slot} profile={profile} day={day} today={today} addLink={addLink} />
@@ -605,5 +606,35 @@ function Micro({ day }: { day: DayView }) {
         </ul>
       )}
     </section>
+  );
+}
+
+/** A dish from the plan for this meal that the person has not eaten yet: one tap logs it. */
+function Planned({ slot, profile, day }: { slot: MealSlot; profile: Profile; day: string }) {
+  const { data } = usePlan(day, 1);
+  const eat = useEatPlanned();
+  const rows = (data?.items ?? []).flatMap((i) =>
+    i.day === day && i.meal === slot.key ? i.portions.filter((p) => p.profileId === profile.id && p.entryId == null && p.grams != null).map((p) => ({ item: i, grams: p.grams! })) : [],
+  );
+  if (rows.length === 0) return null;
+  return (
+    <div className="mb-2 space-y-1.5">
+      {rows.map(({ item, grams }) => (
+        <div key={item.id} className="flex items-center gap-2 rounded-[18px] border-[1.5px] border-dashed px-3 py-2" style={{ borderColor: "var(--line-strong)" }}>
+          <Icon name="calendar" size={16} className="shrink-0 text-ink-3" />
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink-2">
+            {t("plan.byPlan", { name: item.name })} · {int(grams)} {t("n.g")}
+          </span>
+          <button
+            className="press shrink-0 rounded-full px-3 py-1 text-[13px] font-bold text-accent"
+            style={{ background: "var(--accent-soft)" }}
+            disabled={eat.isPending}
+            onClick={() => eat.mutate({ id: item.id, profileId: profile.id }, { onSuccess: () => toast(t("plan.eatenAll")) })}
+          >
+            {t("plan.ateShort")}
+          </button>
+        </div>
+      ))}
+    </div>
   );
 }
