@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { barcodeReader, validCode } from "../lib/barcode";
 import { Icon } from "./Icon";
@@ -77,7 +78,7 @@ export function BarcodeScanner({ onCode, onClose }: { onCode: (code: string) => 
   }
   const typedOk = validCode(typed.replace(/\D/g, ""));
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex flex-col bg-black text-white" role="dialog" aria-modal aria-label={t("scan.title")}>
       <video ref={video} className="absolute inset-0 size-full object-cover" playsInline muted />
       <div className="pointer-events-none absolute inset-0 grid place-items-center">
@@ -117,6 +118,7 @@ export function BarcodeScanner({ onCode, onClose }: { onCode: (code: string) => 
           </button>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

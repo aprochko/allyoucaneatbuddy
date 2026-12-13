@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 
 /** A bottom sheet over a dimmed page; a centered dialog on wide screens. Escape or a tap outside closes it. */
@@ -8,7 +9,9 @@ export function Sheet({ title, onClose, children }: { title: ReactNode; onClose:
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, [onClose]);
-  return (
+  // In <body>, not where it is used: a parent with a transform or an animation (cards that rise in) makes its own
+  // stacking context, and later cards would paint over the sheet.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal>
       <div className="fade absolute inset-0" style={{ background: "var(--scrim)" }} onClick={onClose} />
       <div
@@ -24,6 +27,7 @@ export function Sheet({ title, onClose, children }: { title: ReactNode; onClose:
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
