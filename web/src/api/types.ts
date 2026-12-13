@@ -426,6 +426,9 @@ export interface PlanIngredient {
   name: string;
   grams: number;
   atHome?: boolean;
+  /** the fridge item it is taken from (its id) */
+  fridge?: string;
+  fridgeId?: string | null;
 }
 
 /** grams null: this person should not eat now (their day is full) */
@@ -472,6 +475,8 @@ export interface PlanItem {
   yieldGrams: number;
   note: string | null;
   portions: PlanPortion[];
+  /** after "eaten": what ran out in the fridge */
+  ranOut?: string[] | null;
 }
 
 export interface PlanPersonDay {
@@ -508,4 +513,64 @@ export interface PlanView {
 export interface Prefs {
   dislikes: string;
   likes: string;
+}
+
+// --- fridge ---------------------------------------------------------------------------------------------------------
+
+export type FridgeUnit = "g" | "ml" | "pcs";
+export const FRIDGE_UNITS: FridgeUnit[] = ["g", "ml", "pcs"];
+
+export interface FridgeItem {
+  id: string;
+  name: string;
+  /** null: there is some, amount unknown */
+  qty: number | null;
+  unit: FridgeUnit;
+  gramsPerUnit: number | null;
+  expires: string | null;
+  /** the date is the AI's guess */
+  approx: boolean;
+  daysLeft: number | null;
+}
+
+export interface FridgeSoon {
+  id: string;
+  name: string;
+  daysLeft: number;
+}
+
+export interface FridgeView {
+  items: FridgeItem[];
+  soon: FridgeSoon[];
+}
+
+export interface FridgeChange {
+  kind: "ADD" | "UPDATE" | "GONE";
+  id: string | null;
+  name: string;
+  from: number | null;
+  qty: number | null;
+  unit: FridgeUnit;
+  gramsPerUnit: number | null;
+  expires: string | null;
+  approx: boolean;
+  tick: boolean;
+}
+
+export interface FridgeScan {
+  changes: FridgeChange[];
+  comment: string | null;
+}
+
+export interface FridgeIdea {
+  name: string;
+  why: string | null;
+}
+
+export interface FridgeItemInput {
+  name: string;
+  qty: number | null;
+  unit: FridgeUnit;
+  gramsPerUnit: number | null;
+  expires: string | null;
 }

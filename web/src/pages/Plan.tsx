@@ -1,10 +1,12 @@
 import { useRef, useState, type ChangeEvent } from "react";
+import { useSearchParams } from "react-router";
 import { ApiError } from "../api/client";
 import {
   useAddPlanItem,
   useAiStatus,
   useDeletePlanItem,
   useEatPlanned,
+  useFridge,
   useMe,
   usePlan,
   usePlanJob,
@@ -16,6 +18,7 @@ import {
   type PlanAsk,
 } from "../api/hooks";
 import { PLAN_MEALS, type PlanDish, type PlanItem, type PlanMeal, type PlanNow, type PlanPersonDay, type Profile } from "../api/types";
+import { FridgeCard } from "../components/Fridge";
 import { Icon } from "../components/Icon";
 import { shrink } from "../components/MealChat";
 import { Card, Screen } from "../components/Screen";
@@ -31,6 +34,10 @@ export function mealByClock(hour: number): PlanMeal {
   return hour < 10 ? "BREAKFAST" : hour < 15 ? "LUNCH" : hour < 21 ? "DINNER" : "SNACK";
 }
 
+/** «Записано в дневник» and what ran out in the fridge */
+export const eatenText = (ranOut: string[] | null | undefined) =>
+  ranOut?.length ? `${t("plan.eatenAll")}. ${t("fridge.ranOut", { names: ranOut.join(", ") })}` : t("plan.eatenAll");
+
 const errorText = (e: unknown) => t(`error.${e instanceof ApiError ? e.code : "generic"}` as MessageKey);
 
 /** «План»: cook now from what is at home, the week's menu, the shopping list. */
@@ -42,8 +49,20 @@ export function Plan() {
   const running = plan?.job?.status === "RUNNING";
   const { data: job } = usePlanJob(running);
   const busy = running && job?.status !== "DONE" && job?.status !== "FAILED";
-  const [sheet, setSheet] = useState<"now" | "week" | null>(null);
+  const [params, setParams] = useSearchParams();
+  const cook = params.get("cook");
+  const [sheet, setSheet] = useState<"now" | "week" | null>(cook ? "now" : null);
+  const [wish, setWish] = useState(cook ? t("fridge.useFirst", { names: cook }) : "");
   const family = profiles ?? [];
+  const cookNow = (message: string) => {
+    setWish(message);
+    setSheet("now");
+  };
+  const close = () => {
+    setSheet(null);
+    setWish("");
+    if (cook) setParams({}, { replace: true });
+  };
 
   return (
     <Screen title={t("plan.title")}>
@@ -54,7 +73,7 @@ export function Plan() {
           </Card>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <button className="glass rise press flex flex-col items-start gap-2 rounded-3xl p-4 text-left" onClick={() => setSheet("now")} disabled={!ai?.enabled}>
+          <button className="glass rise press flex flex-col items-start gap-2 rounded-3xl p-4 text-left" onClick={() => cookNow("")} disabled={!ai?.enabled}>
             <span className="grid size-11 place-items-center rounded-2xl text-accent" style={{ background: "var(--accent-soft)" }}>
               <Icon name="utensils" size={22} />
             </span>
@@ -83,27 +102,28 @@ export function Plan() {
         )}
         {!busy && plan?.job?.status === "DONE" && plan.job.comment && <p className="px-1 text-[13px] font-medium text-ink-2">{plan.job.comment}</p>}
 
+        <FridgeCard onCook={cookNow} />
         {plan && <Week items={plan.items} days={plan.days} today={today} family={family} />}
         {plan && <Shopping list={plan.shopping} />}
       </div>
-      {sheet === "now" && <NowSheet family={family} today={today} onClose={() => setSheet(null)} />}
-      {sheet === "week" && <WeekSheet family={family} today={today} onClose={() => setSheet(null)} />}
+      {sheet === "now" && family.length > 0 && <NowSheet family={family} today={today} wish={wish} onClose={close} />}
+      {sheet === "week" && <WeekSheet family={family} today={today} onClose={close} />}
     </Screen>
   );
 }
 
 // --- asking: photos, text, who eats -------------------------------------------------------------------------------
 
-function useAsk(family: Profile[]) {
+function useAsk(family: Profile[], wish = "") {
   const { data: me } = useMe();
   const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([]);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(wish);
   const [who, setWho] = useState<string[]>(() => family.map((p) => p.id));
   const ask: PlanAsk = { photos: photos.map((p) => p.blob), message, profileIds: who.length ? who : me?.profileId ? [me.profileId] : [] };
   return { photos, setPhotos, message, setMessage, who, setWho, ask };
 }
 
-function AskFields({ family, state, placeholder }: { family: Profile[]; state: ReturnType<typeof useAsk>; placeholder: string }) {
+function AskFields({ family, state, placeholder, stocked = false }: { family: Profile[]; state: ReturnType<typeof useAsk>; placeholder: string; stocked?: boolean }) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   async function onFiles(e: ChangeEvent<HTMLInputElement>) {
@@ -121,7 +141,7 @@ function AskFields({ family, state, placeholder }: { family: Profile[]; state: R
   return (
     <div className="space-y-3">
       <div>
-        <p className="mb-1.5 text-[13px] font-semibold text-ink-2">{t("plan.home")}</p>
+        <p className="mb-1.5 text-[13px] font-semibold text-ink-2">{stocked ? t("fridge.photosOptional") : t("plan.home")}</p>
         <div className="flex flex-wrap items-center gap-2">
           {state.photos.map((p, i) => (
             <span key={p.url} className="relative">
@@ -184,17 +204,20 @@ function MealPick({ value, multi, onChange }: { value: string[]; multi: boolean;
 
 // --- cook now -----------------------------------------------------------------------------------------------------
 
-function NowSheet({ family, today, onClose }: { family: Profile[]; today: string; onClose: () => void }) {
-  const state = useAsk(family);
+function NowSheet({ family, today, wish, onClose }: { family: Profile[]; today: string; wish: string; onClose: () => void }) {
+  const state = useAsk(family, wish);
   const [meal, setMeal] = useState<string>(mealByClock(new Date().getHours()));
   const now = usePlanNow();
-  const ready = state.ask.photos.length > 0 || state.message.trim().length > 0;
+  const { data: fridge } = useFridge();
+  const stocked = (fridge?.items.length ?? 0) > 0;
+  const ready = stocked || state.ask.photos.length > 0 || state.message.trim().length > 0;
   return (
     <Sheet title={t("plan.now")} onClose={onClose}>
       {!now.data ? (
         <div className="space-y-4">
           <MealPick value={[meal]} multi={false} onChange={(v) => setMeal(v[0])} />
-          <AskFields family={family} state={state} placeholder={t("plan.nowPlaceholder")} />
+          {stocked && <p className="text-[13px] font-medium text-ink-2">{t("fridge.fromFridge", { n: fridge!.items.length })}</p>}
+          <AskFields family={family} state={state} placeholder={t("plan.nowPlaceholder")} stocked={stocked} />
           {now.error && (
             <p className="text-[13px] font-semibold" style={{ color: "var(--bad)" }} role="alert">
               {errorText(now.error)}
@@ -220,10 +243,12 @@ function NowResult({ result, meal, today, onAgain, onDone }: { result: PlanNow; 
 
   async function plan(d: PlanDish, eaten: boolean) {
     const item = await add.mutateAsync({ day: today, meal, dish: d, portions: portions(d) });
+    const ranOut: string[] = [];
     if (eaten) {
-      for (const p of item.portions) if (editable.has(p.profileId)) await eat.mutateAsync({ id: item.id, profileId: p.profileId });
+      for (const p of item.portions)
+        if (editable.has(p.profileId)) ranOut.push(...((await eat.mutateAsync({ id: item.id, profileId: p.profileId })).ranOut ?? []));
     }
-    toast(eaten ? t("plan.eatenAll") : t("plan.planned", { meal: mealOf(meal).toLowerCase() }));
+    toast(eaten ? eatenText(ranOut) : t("plan.planned", { meal: mealOf(meal).toLowerCase() }));
     onDone();
   }
 
@@ -289,6 +314,8 @@ function PortionChips({ portions, kcal100 }: { portions: { profileId: string; na
 // --- the week -----------------------------------------------------------------------------------------------------
 
 function WeekSheet({ family, today, onClose }: { family: Profile[]; today: string; onClose: () => void }) {
+  const { data: fridge } = useFridge();
+  const stocked = (fridge?.items.length ?? 0) > 0;
   const state = useAsk(family);
   const [meals, setMeals] = useState<string[]>(["LUNCH", "DINNER"]);
   const [from, setFrom] = useState(today);
@@ -311,7 +338,8 @@ function WeekSheet({ family, today, onClose }: { family: Profile[]; today: strin
           <p className="mb-1.5 text-[13px] font-semibold text-ink-2">{t("plan.meals")}</p>
           <MealPick value={meals} multi onChange={setMeals} />
         </div>
-        <AskFields family={family} state={state} placeholder={t("plan.weekPlaceholder")} />
+        {stocked && <p className="text-[13px] font-medium text-ink-2">{t("fridge.fromFridge", { n: fridge!.items.length })}</p>}
+        <AskFields family={family} state={state} placeholder={t("plan.weekPlaceholder")} stocked={stocked} />
         <p className="text-xs text-ink-3">{t("plan.weekNote")}</p>
         {start.error && (
           <p className="text-[13px] font-semibold" style={{ color: "var(--bad)" }} role="alert">
@@ -410,7 +438,7 @@ function PlanRow({ item, first, today, family }: { item: PlanItem; first: boolea
               {item.portions
                 .filter((p) => !p.entryId && editable.has(p.profileId))
                 .map((p) => (
-                  <button key={p.profileId} className="btn !px-3.5 !py-2 text-[13px]" disabled={eat.isPending} onClick={() => eat.mutate({ id: item.id, profileId: p.profileId })}>
+                  <button key={p.profileId} className="btn !px-3.5 !py-2 text-[13px]" disabled={eat.isPending} onClick={() => eat.mutate({ id: item.id, profileId: p.profileId }, { onSuccess: (r) => toast(eatenText(r.ranOut)) })}>
                     <Icon name="check" size={16} /> {t("plan.ate", { name: p.name })}
                   </button>
                 ))}

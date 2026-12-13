@@ -69,11 +69,20 @@ public class PlanRepository {
         if (d.ingredients() != null) {
             for (var i : d.ingredients()) {
                 if (i != null && i.name() != null && !i.name().isBlank() && i.grams() > 0) {
-                    out.add(new Portions.Ingredient(cut(i.name().strip(), 100), Math.round(i.grams())));
+                    out.add(new Portions.Ingredient(cut(i.name().strip(), 100), Math.round(i.grams()),
+                            uuid(i.fridge())));
                 }
             }
         }
         return out;
+    }
+
+    private static UUID uuid(String s) {
+        try {
+            return s == null || s.isBlank() ? null : UUID.fromString(s.strip());
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     static double yieldOf(PlanAi.Dish d) {

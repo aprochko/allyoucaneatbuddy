@@ -9,6 +9,8 @@ import eu.psapps.nyam.diary.DiaryController;
 import eu.psapps.nyam.diary.EntrySource;
 import eu.psapps.nyam.diary.MealSlot;
 import eu.psapps.nyam.diary.MealSlotRepository;
+import eu.psapps.nyam.fridge.Fridge;
+import eu.psapps.nyam.fridge.FridgeService;
 import eu.psapps.nyam.goal.TargetService;
 import eu.psapps.nyam.profile.Profile;
 import eu.psapps.nyam.profile.ProfileAccess;
@@ -66,7 +68,7 @@ public class PlanController {
 
     public record ItemView(UUID id, LocalDate day, String meal, String name, double kcal100, double protein100,
             double fat100, double carbs100, double fiber100, List<Portions.Ingredient> ingredients,
-            double yieldGrams, String note, List<PortionView> portions) {}
+            double yieldGrams, String note, List<PortionView> portions, List<String> ranOut) {}
 
     /** A person's planned day: energy of the planned portions against what those meals should bring. */
     public record PersonDay(UUID profileId, String name, int plannedKcal, int expectedKcal, Portions.Status status) {}
@@ -102,10 +104,12 @@ public class PlanController {
     private final DiaryController diary;
     private final AiUsage usage;
     private final NyamProperties props;
+    private final FridgeService fridge;
 
     public PlanController(PlanRepository plans, PlanAi ai, ProfileAccess access, ProfileRepository profiles,
             MealSlotRepository slots, TargetService targets, DiaryController diary, AiUsage usage,
-            NyamProperties props) {
+            NyamProperties props, FridgeService fridge) {
+        this.fridge = fridge;
         this.plans = plans;
         this.ai = ai;
         this.access = access;
@@ -145,7 +149,8 @@ public class PlanController {
         LocalDate d = day == null ? today() : day;
         var eaters = eaters(user, profileIds);
         var images = images(photo);
-        if (images.isEmpty() && blank(message)) {
+        var home = fridge.items(user.familyId());
+        if (images.isEmpty() && blank(message) && home.isEmpty()) {
             throw ApiException.bad("nothing_to_plan");
         }
         Map<UUID, Double> left = new LinkedHashMap<>();
@@ -154,17 +159,18 @@ public class PlanController {
             double eaten = diary.day(user, p.id(), d).totals().kcal();
             left.put(p.id(), Portions.leftForNow(t.kcal(), eaten, keys(p), meal));
         }
-        String question = nowQuestion(user, eaters, d, meal, left, message, !images.isEmpty());
+        String question = nowQuestion(user, eaters, d, meal, left, message, !images.isEmpty(), home);
         PlanAi.Now r = usage.as(user.id(), "plan", () -> ai.now(images, question));
         if (r.offTopic()) {
             usage.offTopic(user.id(), "plan");
             return new NowView(List.of(), List.of(), blankToNull(r.comment()));
         }
         List<DishView> dishes = new ArrayList<>();
-        for (var dish : r.dishes() == null ? List.<PlanAi.Dish>of() : r.dishes()) {
-            if (dish == null || blank(dish.name()) || dish.kcal100() <= 0) {
+        for (var found : r.dishes() == null ? List.<PlanAi.Dish>of() : r.dishes()) {
+            if (found == null || blank(found.name()) || found.kcal100() <= 0) {
                 continue;
             }
+            var dish = fromFridge(found, home);
             List<PortionView> portions = eaters.stream()
                     .map(p -> new PortionView(p.id(), p.name(), Portions.gramsFor(dish.kcal100(), left.get(p.id())),
                             null))
@@ -224,7 +230,13 @@ public class PlanController {
             plans.setGrams(id, p.id(), Math.round(grams));
         }
         plans.eaten(id, p.id(), entry);
-        return view(plans.item(user.familyId(), id).orElseThrow(), familyProfiles(user));
+        List<String> ranOut = List.of();
+        if (item.portions().stream().noneMatch(x -> x.entryId() != null)) {
+            // the first to eat it: the pot was cooked, its ingredients come off the fridge (once per dish)
+            ranOut = fridge.cook(user.familyId(), item.ingredients().stream()
+                    .map(i -> new Fridge.Use(i.fridgeId(), i.name(), i.grams())).toList());
+        }
+        return view(plans.item(user.familyId(), id).orElseThrow(), familyProfiles(user), ranOut);
     }
 
     /** Another dish for the same meal and eaters (with a wish: «без рыбы», «что-то быстрое»). */
@@ -243,12 +255,13 @@ public class PlanController {
         }
         String wish = "Нужно другое блюдо вместо «" + item.name() + "»." + (blank(in.message()) ? ""
                 : " Пожелание: " + in.message().strip());
-        String question = nowQuestion(user, eaters, item.day(), item.meal(), perMeal, wish, false);
+        var home = fridge.items(user.familyId());
+        String question = nowQuestion(user, eaters, item.day(), item.meal(), perMeal, wish, false, home);
         PlanAi.Now r = usage.as(user.id(), "plan", () -> ai.now(List.of(), question));
-        var dish = (r.dishes() == null ? List.<PlanAi.Dish>of() : r.dishes()).stream()
+        var dish = fromFridge((r.dishes() == null ? List.<PlanAi.Dish>of() : r.dishes()).stream()
                 .filter(d -> d != null && !blank(d.name()) && d.kcal100() > 0
                         && !Portions.key(d.name()).equals(Portions.key(item.name())))
-                .findFirst().orElseThrow(() -> new ApiException(HttpStatus.BAD_GATEWAY, "ai_failed"));
+                .findFirst().orElseThrow(() -> new ApiException(HttpStatus.BAD_GATEWAY, "ai_failed")), home);
         Map<UUID, Integer> portions = new LinkedHashMap<>();
         for (Profile p : eaters) {
             Integer g = Portions.gramsFor(dish.kcal100(), perMeal.get(p.id()));
@@ -284,7 +297,8 @@ public class PlanController {
         int n = Math.max(1, Math.min(days, 7));
         LocalDate start = from == null ? today() : from;
         var images = images(photo);
-        String question = weekQuestion(user, eaters, start, n, wanted, message, !images.isEmpty());
+        var home = fridge.items(user.familyId());
+        String question = weekQuestion(user, eaters, start, n, wanted, message, !images.isEmpty(), home);
         UUID job = plans.startJob(user.familyId(), user.id());
         Thread.ofVirtual().name("plan-week-" + job).start(() -> {
             try {
@@ -294,7 +308,7 @@ public class PlanController {
                     plans.finishJob(job, "off_topic", blankToNull(r.comment()));
                     return;
                 }
-                saveWeek(user, eaters, start, n, wanted, r);
+                saveWeek(user, eaters, start, n, wanted, r, home);
                 plans.finishJob(job, null, blankToNull(r.comment()));
             } catch (ApiException e) {
                 plans.finishJob(job, e.code(), null);
@@ -307,7 +321,7 @@ public class PlanController {
     }
 
     void saveWeek(AuthUser user, List<Profile> eaters, LocalDate start, int days, List<String> meals,
-            PlanAi.Week r) {
+            PlanAi.Week r, List<Fridge.Item> home) {
         LocalDate end = start.plusDays(days - 1);
         plans.clear(user.familyId(), start, end, meals);
         var seen = new java.util.HashSet<String>();
@@ -319,17 +333,49 @@ public class PlanController {
                 continue;
             }
             LocalDate day = start.plusDays(m.day() - 1);
+            var dish = fromFridge(m.dish(), home);
             var who = named(eaters, m.eaters());
             Map<UUID, Integer> portions = new LinkedHashMap<>();
             for (Profile p : who) {
-                Integer g = Portions.planned(m.dish().kcal100(), targets.on(p, day).kcal(), keys(p), m.meal());
+                Integer g = Portions.planned(dish.kcal100(), targets.on(p, day).kcal(), keys(p), m.meal());
                 portions.put(p.id(), g == null ? Portions.MIN_G : g);
             }
-            plans.insert(user.familyId(), day, m.meal(), m.dish(), portions, user.id());
-            cooked.add(new Portions.Cooked(PlanRepository.ingredients(m.dish()), PlanRepository.yieldOf(m.dish()),
+            plans.insert(user.familyId(), day, m.meal(), dish, portions, user.id());
+            cooked.add(new Portions.Cooked(PlanRepository.ingredients(dish), PlanRepository.yieldOf(dish),
                     portions.values().stream().mapToInt(Integer::intValue).sum()));
         }
-        plans.replaceShopping(user.familyId(), Portions.shopping(cooked, home(r.home(), r.meals())));
+        plans.replaceShopping(user.familyId(), Portions.shopping(cooked, home(r.home(), r.meals(), home)));
+    }
+
+    /** The planner's fridge refs (f1, f2…) turned into the items' ids; a ref that names nothing is dropped. */
+    static PlanAi.Dish fromFridge(PlanAi.Dish d, List<Fridge.Item> home) {
+        if (d.ingredients() == null) {
+            return d;
+        }
+        var ingredients = d.ingredients().stream().map(i -> {
+            if (i == null) {
+                return null;
+            }
+            UUID id = Fridge.ref(home, i.fridge());
+            return new PlanAi.Ingredient(i.name(), i.grams(), i.atHome() || id != null, id == null ? "" : id.toString());
+        }).toList();
+        return new PlanAi.Dish(d.name(), d.kcal100(), d.protein100(), d.fat100(), d.carbs100(), d.sugar100(),
+                d.fiber100(), d.salt100(), ingredients, d.yieldGrams(), d.why());
+    }
+
+    static List<Portions.Home> home(List<PlanAi.HomeItem> seen, List<PlanAi.WeekMeal> meals,
+            List<Fridge.Item> fridge) {
+        List<Portions.Home> out = new ArrayList<>();
+        for (Fridge.Item i : fridge) {
+            out.add(new Portions.Home(i.name(), Fridge.gramsOf(i)));
+        }
+        var known = new java.util.HashSet<>(out.stream().map(h -> Portions.key(h.name())).toList());
+        for (var h : home(seen, meals)) {
+            if (known.add(Portions.key(h.name()))) {
+                out.add(h);
+            }
+        }
+        return out;
     }
 
     /** At home: what the photos showed (with grams when known) and every ingredient the planner marked as at home. */
@@ -439,13 +485,14 @@ public class PlanController {
     }
 
     String nowQuestion(AuthUser user, List<Profile> eaters, LocalDate day, String meal, Map<UUID, Double> kcal,
-            String message, boolean photos) {
+            String message, boolean photos, List<Fridge.Item> home) {
         var s = new StringBuilder();
         s.append("Что приготовить на ").append(mealName(meal)).append(" ").append(day).append(".\n");
         s.append(people(user, eaters, day));
         s.append("Сколько энергии этот приём должен дать каждому (порции считает приложение): ");
         s.append(String.join(", ", eaters.stream().map(p -> p.name() + " ≈ " + Math.round(kcal.get(p.id()))
                 + " ккал").toList())).append(".\n");
+        fridgeText(s, home);
         if (photos) {
             s.append("На фото — что есть дома (холодильник, полки).\n");
         }
@@ -456,7 +503,7 @@ public class PlanController {
     }
 
     String weekQuestion(AuthUser user, List<Profile> eaters, LocalDate start, int days, List<String> meals,
-            String message, boolean photos) {
+            String message, boolean photos, List<Fridge.Item> home) {
         var s = new StringBuilder("Составь меню.\nДни:\n");
         for (int i = 0; i < days; i++) {
             LocalDate d = start.plusDays(i);
@@ -466,6 +513,7 @@ public class PlanController {
         s.append("Приёмы пищи: ").append(String.join(", ", meals.stream().map(m -> m + " = " + mealName(m))
                 .toList())).append(".\n");
         s.append(people(user, eaters, start));
+        fridgeText(s, home);
         if (photos) {
             s.append("На фото — что есть дома (холодильник, полки): это в первую очередь.\n");
         }
@@ -473,6 +521,13 @@ public class PlanController {
             s.append("Пожелания: ").append(message.strip()).append('\n');
         }
         return s.toString();
+    }
+
+    private void fridgeText(StringBuilder s, List<Fridge.Item> home) {
+        if (!home.isEmpty()) {
+            s.append("Холодильник (что есть дома; сначала то, что скоро испортится):\n")
+                    .append(Fridge.lines(home, today()));
+        }
     }
 
     static String mealName(String meal) {
@@ -488,11 +543,15 @@ public class PlanController {
     // --- views and helpers --------------------------------------------------------------------------------------
 
     private ItemView view(PlanRepository.Item i, Map<UUID, Profile> family) {
+        return view(i, family, null);
+    }
+
+    private ItemView view(PlanRepository.Item i, Map<UUID, Profile> family, List<String> ranOut) {
         return new ItemView(i.id(), i.day(), i.meal(), i.name(), i.kcal(), i.protein(), i.fat(), i.carbs(),
                 i.fiber(), i.ingredients(), i.yieldGrams(), i.note(), i.portions().stream()
                 .map(p -> new PortionView(p.profileId(), family.containsKey(p.profileId())
                         ? family.get(p.profileId()).name() : "?", (int) Math.round(p.grams()), p.entryId()))
-                .toList());
+                .toList(), ranOut);
     }
 
     private static DishView dishView(PlanAi.Dish d, List<PortionView> portions) {

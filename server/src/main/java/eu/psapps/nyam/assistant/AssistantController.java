@@ -63,11 +63,13 @@ public class AssistantController {
     private final eu.psapps.nyam.ai.AiUsage usage;
     private final eu.psapps.nyam.goal.GoalRepository goals;
     private final eu.psapps.nyam.plan.PlanRepository plans;
+    private final eu.psapps.nyam.fridge.FridgeService fridge;
 
     public AssistantController(ProfileAccess access, DiaryController diary, StatsService stats, Assistant assistant,
             eu.psapps.nyam.ai.AiUsage usage, eu.psapps.nyam.goal.GoalRepository goals,
-            eu.psapps.nyam.plan.PlanRepository plans) {
+            eu.psapps.nyam.plan.PlanRepository plans, eu.psapps.nyam.fridge.FridgeService fridge) {
         this.plans = plans;
+        this.fridge = fridge;
         this.usage = usage;
         this.goals = goals;
         this.access = access;
@@ -91,7 +93,8 @@ public class AssistantController {
         var prefs = plans.prefs(id);
         String context = context(p, in.day(), day, refs, week, audience, canEdit, stats.zone(), period)
                 + (prefs.dislikes().isBlank() ? "" : "Не ест / аллергия: " + prefs.dislikes() + ". Соблюдай строго.\n")
-                + (prefs.likes().isBlank() ? "" : "Любит: " + prefs.likes() + ".\n");
+                + (prefs.likes().isBlank() ? "" : "Любит: " + prefs.likes() + ".\n")
+                + fridgeText(user, in.day());
         var turns = in.messages().stream().map(m -> new Assistant.Turn(m.fromPerson(), m.text())).toList();
         Answer a = usage.as(user.id(), "assistant", () -> assistant.answer(context, turns));
         if (a.offTopic()) {
@@ -278,5 +281,12 @@ public class AssistantController {
             s.append("Цели не меняй и не предлагай.\n");
         }
         return s.toString();
+    }
+
+    /** What the family has at home: «что приготовить» is answered from it, first what spoils soon. */
+    private String fridgeText(AuthUser user, java.time.LocalDate day) {
+        String lines = fridge.describe(user.familyId(), day);
+        return lines == null ? "" : "Холодильник семьи (что есть дома; на вопросы «что приготовить» предлагай из "
+                + "этого, сначала то, что скоро испортится):\n" + lines.replaceAll("(?m)^f\\d+\\. ", "- ");
     }
 }

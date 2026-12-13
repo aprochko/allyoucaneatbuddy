@@ -16,8 +16,15 @@ public class PlanAi {
             @JsonPropertyDescription("Russian name as on a shopping list: «Куриное филе», «Макароны сухие», «Брокколи»")
             String name,
             @JsonPropertyDescription("Raw weight in grams for the whole pot") double grams,
-            @JsonPropertyDescription("True when it is in the fridge or the pantry according to the photos or the text")
-            boolean atHome) {}
+            @JsonPropertyDescription("True when it is at home: on the fridge list, on the photos or in the text")
+            boolean atHome,
+            @JsonPropertyDescription("The ref (f1, f2…) of the fridge list item it is taken from, otherwise an empty "
+                    + "string") String fridge) {
+
+        public Ingredient(String name, double grams, boolean atHome) {
+            this(name, grams, atHome, "");
+        }
+    }
 
     public record Dish(
             @JsonPropertyDescription("Russian name of the finished dish, short: «Паста с курицей и брокколи»")
@@ -68,7 +75,9 @@ public class PlanAi {
     static final String RULES = """
             You plan home cooking for a family that keeps a food diary in an app. Everything you write is in Russian.
 
-            - Use what is at home first (photos of the fridge or shelves, or the text); mark such ingredients atHome. \
+            - Use what is at home first: the fridge list («Холодильник», with refs and how many days each product \
+            keeps — what spoils soonest goes first), photos of the fridge or shelves, the text. Mark such \
+            ingredients atHome, and give the fridge ref of an ingredient taken from the list. \
             Buy little: ordinary products of a German or Russian supermarket.
             - Dishes are simple home food that this family eats (see «Часто едят»), 15–45 minutes of cooking on a \
             weekday; one shared dish per meal for everyone who eats it — the app sizes each person's portion from \

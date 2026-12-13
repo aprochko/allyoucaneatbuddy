@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
-import type { AskMessage, AskReply, DayView, Dish, DishInput, Favorite, FamilyMember, Food, Frequent, GoalInput, GoalPeriod, ItemInput, LastMeal, Me, MealSlot, MealType, Profile, ProfileInput, Recognition, Stats, Targets, Tip, WaterView, UserView, Weight, WeekReview, PlanDish, PlanItem, PlanJob, PlanNow, PlanView, Prefs, ShoppingItem } from "./types";
+import type { AskMessage, AskReply, DayView, Dish, DishInput, Favorite, FamilyMember, Food, Frequent, GoalInput, GoalPeriod, ItemInput, LastMeal, Me, MealSlot, MealType, Profile, ProfileInput, Recognition, Stats, Targets, Tip, WaterView, UserView, Weight, WeekReview, PlanDish, PlanItem, PlanJob, PlanNow, PlanView, Prefs, ShoppingItem, FridgeChange, FridgeIdea, FridgeItemInput, FridgeScan, FridgeView } from "./types";
 
 export function useMe() {
   return useQuery({
@@ -627,7 +627,11 @@ export function useEatPlanned() {
   return useMutation({
     mutationFn: ({ id, profileId, grams }: { id: string; profileId: string; grams?: number }) =>
       api<PlanItem>(`/api/plan/items/${id}/eaten`, { method: "POST", body: { profileId, grams } }),
-    onSuccess: () => {
+    onSuccess: (item) => {
+      if (item.ranOut) {
+        qc.invalidateQueries({ queryKey: ["fridge"] });
+        qc.invalidateQueries({ queryKey: ["fridge-ideas"] });
+      }
       qc.invalidateQueries({ queryKey: ["plan"] });
       qc.invalidateQueries({ queryKey: ["day"] });
       qc.invalidateQueries({ queryKey: ["stats"] });
@@ -678,5 +682,59 @@ export function useSetPrefs(profileId: string) {
   return useMutation({
     mutationFn: (body: Prefs) => api<Prefs>(`/api/profiles/${profileId}/prefs`, { method: "PUT", body }),
     onSuccess: (p) => qc.setQueryData(["prefs", profileId], p),
+  });
+}
+
+// --- fridge ---------------------------------------------------------------------------------------------------------
+
+export function useFridge() {
+  return useQuery({ queryKey: ["fridge"], queryFn: () => api<FridgeView>("/api/fridge") });
+}
+
+/** Asked only when the fridge card is shown; the server makes new ideas only when the fridge changed. */
+export function useFridgeIdeas(enabled: boolean) {
+  return useQuery({
+    queryKey: ["fridge-ideas"],
+    queryFn: () => api<{ ideas: FridgeIdea[] }>("/api/fridge/ideas"),
+    enabled,
+    staleTime: 5 * 60_000,
+  });
+}
+
+function useFridgeSet() {
+  const qc = useQueryClient();
+  return (v: FridgeView) => {
+    qc.setQueryData(["fridge"], v);
+    qc.invalidateQueries({ queryKey: ["fridge-ideas"] });
+  };
+}
+
+export function useFridgeEdit() {
+  const set = useFridgeSet();
+  return {
+    add: useMutation({ mutationFn: (body: FridgeItemInput) => api<FridgeView>("/api/fridge", { method: "POST", body }), onSuccess: set }),
+    save: useMutation({
+      mutationFn: ({ id, ...body }: FridgeItemInput & { id: string }) => api<FridgeView>(`/api/fridge/${id}`, { method: "PUT", body }),
+      onSuccess: set,
+    }),
+    remove: useMutation({ mutationFn: (id: string) => api<FridgeView>(`/api/fridge/${id}`, { method: "DELETE" }), onSuccess: set }),
+  };
+}
+
+export function useFridgeScan() {
+  return useMutation({
+    mutationFn: (photos: Blob[]) => {
+      const f = new FormData();
+      photos.forEach((p, i) => f.append("photo", p, `shelf-${i}.jpg`));
+      return api<FridgeScan>("/api/fridge/scan", { method: "POST", body: f });
+    },
+  });
+}
+
+export function useFridgeApply() {
+  const set = useFridgeSet();
+  return useMutation({
+    mutationFn: (changes: FridgeChange[]) => api<FridgeView>("/api/fridge/apply", { method: "POST", body: { changes } }),
+    onSuccess: set,
   });
 }

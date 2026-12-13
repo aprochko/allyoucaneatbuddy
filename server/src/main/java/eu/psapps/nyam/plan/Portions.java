@@ -96,7 +96,13 @@ public final class Portions {
                 .strip();
     }
 
-    public record Ingredient(String name, double grams) {}
+    /** {@code fridgeId}: the fridge item it is taken from, if any. */
+    public record Ingredient(String name, double grams, java.util.UUID fridgeId) {
+
+        public Ingredient(String name, double grams) {
+            this(name, grams, null);
+        }
+    }
 
     /** A planned dish for the list: its pot and how much of it the eaters get. */
     public record Cooked(List<Ingredient> ingredients, double yieldGrams, double eatenGrams) {}

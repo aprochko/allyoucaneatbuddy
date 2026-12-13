@@ -8,6 +8,8 @@ import { MealChat } from "../components/MealChat";
 import { ProfileChips } from "../components/ProfileChips";
 import { MiniRing, Rings, useCountUp } from "../components/Rings";
 import { Screen } from "../components/Screen";
+import { SoonCard } from "../components/Fridge";
+import { eatenText } from "./Plan";
 import { Sheet } from "../components/Sheet";
 import { TipCard } from "../components/TipCard";
 import { toast } from "../components/Toast";
@@ -142,6 +144,7 @@ function DayCard({ profile, day, today }: { profile: Profile; day: string; today
           action={food ? { label: t("tip.add", { food: food.food, grams: food.grams }), run: addTipFood, busy: add.isPending } : undefined}
         />
       )}
+      {day === today && <SoonCard />}
       {empty && profile.editable && <EmptyDay day={day} />}
       {view.meals.map((slot) => (
         <MealSection key={slot.key} slot={slot} data={view} profile={profile} day={day} today={today} hideNumbers={hideNumbers} onDelete={remove} />
@@ -629,7 +632,7 @@ function Planned({ slot, profile, day }: { slot: MealSlot; profile: Profile; day
             className="press shrink-0 rounded-full px-3 py-1 text-[13px] font-bold text-accent"
             style={{ background: "var(--accent-soft)" }}
             disabled={eat.isPending}
-            onClick={() => eat.mutate({ id: item.id, profileId: profile.id }, { onSuccess: () => toast(t("plan.eatenAll")) })}
+            onClick={() => eat.mutate({ id: item.id, profileId: profile.id }, { onSuccess: (r) => toast(eatenText(r.ranOut)) })}
           >
             {t("plan.ateShort")}
           </button>

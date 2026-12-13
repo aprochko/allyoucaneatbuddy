@@ -35,4 +35,26 @@ class PlanControllerTest {
                 List.of(new PlanAi.WeekMeal(1, "BREAKFAST", dish, List.of())));
         assertThat(home).containsExactly(new Portions.Home("Сыр", 200.0), new Portions.Home("Яйца", null));
     }
+
+    @Test
+    void fridgeRefsBecomeIdsAndTheFridgeCountsAsHome() {
+        var chicken = new eu.psapps.nyam.fridge.Fridge.Item(UUID.randomUUID(), "Куриное филе", 500.0,
+                eu.psapps.nyam.fridge.Fridge.Unit.g, null, null, false);
+        var eggs = new eu.psapps.nyam.fridge.Fridge.Item(UUID.randomUUID(), "Яйца", 4.0,
+                eu.psapps.nyam.fridge.Fridge.Unit.pcs, 60.0, null, false);
+        var dish = new PlanAi.Dish("Омлет с курицей", 180, 14, 12, 2, 1, 0.5, 1, List.of(
+                new PlanAi.Ingredient("Курица", 200, false, "f1"), new PlanAi.Ingredient("Яйца", 240, true, "f2"),
+                new PlanAi.Ingredient("Лук", 80, false, "f7")), 480, "");
+        var mapped = PlanController.fromFridge(dish, List.of(chicken, eggs));
+        assertThat(mapped.ingredients()).extracting(PlanAi.Ingredient::fridge)
+                .containsExactly(chicken.id().toString(), eggs.id().toString(), "");
+        assertThat(mapped.ingredients().getFirst().atHome()).isTrue();
+        assertThat(PlanRepository.ingredients(mapped)).extracting(Portions.Ingredient::fridgeId)
+                .containsExactly(chicken.id(), eggs.id(), null);
+
+        var home = PlanController.home(List.of(new PlanAi.HomeItem("яйца", 600)), List.of(), List.of(chicken, eggs));
+        assertThat(home).extracting(Portions.Home::name, Portions.Home::grams).containsExactly(
+                org.assertj.core.groups.Tuple.tuple("Куриное филе", 500.0),
+                org.assertj.core.groups.Tuple.tuple("Яйца", 240.0));
+    }
 }
