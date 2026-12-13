@@ -1,4 +1,5 @@
 import { NavLink, useLocation } from "react-router";
+import { useLogout } from "../api/hooks";
 import { t } from "../i18n";
 import { Icon, type IconName } from "./Icon";
 
@@ -44,6 +45,7 @@ export function TabBar() {
 /** On wide screens: a sidebar instead of the bottom pill. */
 export function SideNav() {
   const chat = useChatLink();
+  const logout = useLogout();
   return (
     <nav className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col gap-1 p-4 pt-8 lg:flex">
       <div className="mb-6 px-3 text-xl font-extrabold tracking-tight">Nyam</div>
@@ -63,6 +65,9 @@ export function SideNav() {
           <Icon name={tab.icon} /> {t(tab.label === "tab.more" ? "tab.settings" : tab.label)}
         </NavLink>
       ))}
+      <button onClick={logout} className="mt-auto flex items-center gap-3 rounded-2xl px-3 py-2.5 font-bold text-ink-3 transition hover:bg-surface-2">
+        <Icon name="logout" /> {t("settings.logout")}
+      </button>
     </nav>
   );
 }

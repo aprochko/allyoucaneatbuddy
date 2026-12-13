@@ -738,3 +738,13 @@ export function useFridgeApply() {
     onSuccess: set,
   });
 }
+
+/** Ends the session: the app falls back to the login screen. */
+export function useLogout() {
+  const qc = useQueryClient();
+  return async () => {
+    await api("/api/auth/logout", { method: "POST" });
+    qc.setQueryData(["me"], null);
+    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+  };
+}

@@ -1,8 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api/client";
 import { Link } from "react-router";
-import { useAiSettings, useAiStatus, useAdminIssueMcpToken, useAdminMcpTokens, useAdminRevokeMcpToken, useAdminUsers, useAiUsage, useCreateFamily, useDeleteFamily, useFamilies, useIssueMcpToken, useMcpScope, useMcpTokens, useMe, useSetMcpScope,
+import { useLogout, useAiSettings, useAiStatus, useAdminIssueMcpToken, useAdminMcpTokens, useAdminRevokeMcpToken, useAdminUsers, useAiUsage, useCreateFamily, useDeleteFamily, useFamilies, useIssueMcpToken, useMcpScope, useMcpTokens, useMe, useSetMcpScope,
   useSetShowFamily, useRevokeMcpToken, useSetAiModel, type McpToken } from "../api/hooks";
 import { Icon } from "../components/Icon";
 import { Card, Screen } from "../components/Screen";
@@ -12,7 +11,7 @@ import { PALETTES, readLook, saveLook, type Look, type Mode } from "../lib/theme
 import { Segmented } from "./Family";
 
 export function Settings() {
-  const qc = useQueryClient();
+  const logout = useLogout();
   const [look, setLook] = useState<Look>(readLook);
   const change = (next: Partial<Look>) => {
     const l = { ...look, ...next };
@@ -83,11 +82,7 @@ export function Settings() {
 
         <button
           className="btn btn-ghost w-full"
-          onClick={async () => {
-            await api("/api/auth/logout", { method: "POST" });
-            qc.setQueryData(["me"], null);
-            qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
-          }}
+          onClick={logout}
         >
           {t("settings.logout")}
         </button>
