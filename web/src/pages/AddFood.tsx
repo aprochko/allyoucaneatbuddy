@@ -70,6 +70,7 @@ export function AddFood() {
   return (
     <Screen
       title={t("add.title")}
+      onBack={() => (window.history.state?.idx > 0 ? nav(-1) : nav("/"))}
       action={
         <div className="flex items-center gap-2">
           <button className="press grid size-9 place-items-center rounded-full bg-accent/10 text-accent" onClick={() => setScanning(true)} aria-label={t("add.barcode")} title={t("add.barcode")}>
