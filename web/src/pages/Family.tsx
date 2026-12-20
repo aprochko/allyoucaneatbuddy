@@ -142,8 +142,32 @@ export function Member() {
         <MealsEditor profileId={p.id} editable={p.editable} />
         <PrefsCard profile={p} />
         {parent && <AccessCard profile={p} />}
+        {parent && !p.me && <DeleteMember profile={p} />}
       </div>
     </Screen>
+  );
+}
+
+function DeleteMember({ profile: p }: { profile: Profile }) {
+  const del = useDeleteProfile();
+  const nav = useNavigate();
+  return (
+    <div>
+      <ErrorLine error={del.error} />
+      <button
+        type="button"
+        disabled={del.isPending}
+        className="w-full rounded-2xl border border-danger/40 py-3 text-sm font-semibold text-danger"
+        onClick={async () => {
+          if (confirm(t("profile.deleteAsk", { name: p.name }))) {
+            await del.mutateAsync(p.id);
+            nav("/family", { replace: true });
+          }
+        }}
+      >
+        {t("profile.delete")}
+      </button>
+    </div>
   );
 }
 
@@ -384,8 +408,6 @@ function BodyCard({ profile: p, onEdit }: { profile: Profile; onEdit?: () => voi
 
 function BodyEdit({ profile: p, parent, onDone }: { profile: Profile; parent: boolean; onDone: () => void }) {
   const save = useSaveProfile();
-  const del = useDeleteProfile();
-  const nav = useNavigate();
   const { data: g } = useTargets(p.id);
   return (
     <Screen title={p.name} onBack={onDone}>
@@ -399,25 +421,11 @@ function BodyEdit({ profile: p, parent, onDone }: { profile: Profile; parent: bo
           onDone();
         }}
       />
-      <ErrorLine error={save.error ?? del.error} />
+      <ErrorLine error={save.error} />
       {g && (
         <p className="mt-3 text-center text-sm text-muted">
           {t("profile.targets")}: {int(g.kcal)} {t("n.kcal")}, {t(`profile.formula.${g.bmrFormula}` as MessageKey)}
         </p>
-      )}
-      {parent && !p.me && (
-        <button
-          type="button"
-          className="mt-4 w-full py-2 text-sm font-semibold text-danger"
-          onClick={async () => {
-            if (confirm(`${t("profile.delete")}: ${p.name}?`)) {
-              await del.mutateAsync(p.id);
-              nav("/family", { replace: true });
-            }
-          }}
-        >
-          {t("profile.delete")}
-        </button>
       )}
     </Screen>
   );
