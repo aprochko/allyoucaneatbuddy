@@ -7,6 +7,9 @@ import { int, num, t } from "../i18n";
 import { guessMeal, mealName } from "../lib/meals";
 import { ErrorLine } from "../pages/Family";
 import { Icon } from "./Icon";
+import { toast } from "./Toast";
+import { MicButton, voiceError } from "./Voice";
+import { useDictation } from "../lib/voice";
 import { MealChips } from "./MealChips";
 
 /** Downscales a photo to at most 1280 px on the long side, as JPEG: enough for recognition, small to upload. */
@@ -82,6 +85,7 @@ export function MealChat({
   const [meal, setMeal] = useState<string | undefined>(initialMeal);
   const [saved, setSaved] = useState(false);
   const chosenMeal = meal ?? (slots ? guessMeal(slots) : undefined);
+  const dictation = useDictation(text, setText, (code) => toast(voiceError(code)));
 
   useEffect(() => setMeal(initialMeal), [initialMeal]);
   useEffect(() => {
@@ -327,7 +331,7 @@ export function MealChat({
             ref={textRef}
             rows={1}
             className="field max-h-32 min-h-11 flex-1 resize-none overflow-y-auto !rounded-3xl !py-2.5 [scrollbar-width:none]"
-            placeholder={rows ? t("chat.refine") : t("ai.textHint")}
+            placeholder={dictation.listening ? t("voice.speak") : rows ? t("chat.refine") : t("ai.textHint")}
             value={text}
             maxLength={1000}
             onChange={(e) => setText(e.target.value)}
@@ -338,9 +342,13 @@ export function MealChat({
               }
             }}
           />
-          <button type="submit" disabled={!text.trim() && photos.length === 0} className="shrink-0 rounded-full bg-accent p-3 text-accent-ink disabled:opacity-40" aria-label={t("chat.send")}>
-            <Icon name="send" size={20} />
-          </button>
+          {dictation.supported && (dictation.listening || (!text.trim() && photos.length === 0)) ? (
+            <MicButton listening={dictation.listening} onClick={dictation.toggle} />
+          ) : (
+            <button type="submit" disabled={!text.trim() && photos.length === 0} className="shrink-0 rounded-full bg-accent p-3 text-accent-ink disabled:opacity-40" aria-label={t("chat.send")}>
+              <Icon name="send" size={20} />
+            </button>
+          )}
         </div>
       </form>
     </div>
